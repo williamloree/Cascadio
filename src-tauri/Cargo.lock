@@ -414,6 +414,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "cascadio"
+version = "0.2.0"
+dependencies = [
+ "base64 0.22.1",
+ "minisign",
+ "minisign-verify",
+ "nnnoiseless",
+ "png",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-single-instance",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "cc"
 version = "1.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2331,25 +2350,6 @@ dependencies = [
  "redox_syscall",
  "smallvec",
  "windows-link 0.2.1",
-]
-
-[[package]]
-name = "cascadio"
-version = "0.2.0"
-dependencies = [
- "base64 0.22.1",
- "minisign",
- "minisign-verify",
- "nnnoiseless",
- "png",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tauri",
- "tauri-build",
- "tauri-plugin-single-instance",
- "windows",
- "windows-core",
 ]
 
 [[package]]
