@@ -1,9 +1,4 @@
-import type { Graph, GraphNode, Kind } from "./types";
-
-export const LINES = ["#f5b82e", "#3fa7d6", "#5fbf77", "#ee6352", "#b185db", "#f49ac1", "#59cdc1"];
-export const STREAM = "#ee6352";
-
-export const nodeId = (kind: Kind, key: string) => `${kind}:${key}`;
+import type { Graph, GraphNode, Kind, Link } from "./types";
 
 const ROLE = /^(haut-parleurs|casque|écouteurs|microphone|réseau de microphones|speakers|headphones|headset|headset microphone)$/i;
 const CHIP = /high definition audio|realtek/i;
@@ -18,14 +13,42 @@ export function splitName(name: string): [string, string] {
   return ROLE.test(m[1]) && !CHIP.test(m[2]) ? [m[2], m[1]] : [m[1], m[2]];
 }
 
-export function addNode(g: Graph, kind: Kind, key: string, name: string): Graph {
-  const id = nodeId(kind, key);
+export const isSource = (k: Kind) => k === "app" || k === "mic";
+export const isSink = (k: Kind) => k === "output" || k === "record";
+const isDevice = (k: Kind) => isSource(k) || k === "output";
+
+/** Apps and devices are unique, effects are not. */
+export function newId(g: Graph, kind: Kind, key: string): string {
+  if (isDevice(kind)) return `${kind}:${key}`;
+  let i = 1;
+  while (g.nodes.some((n) => n.id === `${kind}:${i}`)) i++;
+  return `${kind}:${i}`;
+}
+
+const COLUMN = (k: Kind) => (isSource(k) ? 0 : isSink(k) ? 760 : 380);
+
+export function addNode(
+  g: Graph, kind: Kind, key: string, name: string, at?: { x: number; y: number },
+): Graph {
+  const id = newId(g, kind, key);
   if (g.nodes.some((n) => n.id === id)) return g;
-  const output = kind === "output";
-  const column = g.nodes.filter((n) => (n.kind === "output") === output);
-  const y = column.length ? Math.max(...column.map((n) => n.y)) + 130 : 40;
-  const node: GraphNode = { id, kind, key, name, x: output ? 560 : 40, y, gain: 1 };
+  const column = g.nodes.filter((n) => Math.abs(n.x - COLUMN(kind)) < 200);
+  const y = column.length ? Math.max(...column.map((n) => n.y)) + 220 : 0;
+  const node: GraphNode = { id, kind, key, name, params: {}, off: false, ...(at ?? { x: COLUMN(kind), y }) };
   return { ...g, nodes: [...g.nodes, node] };
+}
+
+/** Puts a new effect in the middle of the cables that join two blocks. */
+export function insertEffect(g: Graph, kind: Kind, name: string, from: string, to: string): Graph {
+  const [a, b] = [from, to].map((id) => g.nodes.find((n) => n.id === id)!);
+  const id = newId(g, kind, "");
+  const next = addNode(g, kind, "", name, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  return {
+    ...next,
+    links: g.links.flatMap((l) => (l.from === from && l.to === to
+      ? [{ ...l, to: id, into: l.out }, { ...l, from: id }]
+      : [l])),
+  };
 }
 
 export function removeNodes(g: Graph, ids: string[]): Graph {
@@ -35,21 +58,45 @@ export function removeNodes(g: Graph, ids: string[]): Graph {
   };
 }
 
-export function toggleLink(g: Graph, from: string, to: string): Graph {
-  const has = g.links.some((l) => l.from === from && l.to === to);
-  return {
-    ...g,
-    links: has ? g.links.filter((l) => l.from !== from || l.to !== to) : [...g.links, { from, to }],
-  };
+export const linkId = (l: Link) => `${l.from}>${l.to}>${l.out}${l.into}`;
+
+/** The two straight cables of a stereo pair go together. */
+export function pairOf(g: Graph, id: string): string[] {
+  const l = g.links.find((x) => linkId(x) === id);
+  if (!l || l.out !== l.into) return [id];
+  return g.links.filter((x) => x.from === l.from && x.to === l.to && x.out === x.into).map(linkId);
+}
+
+/** The first cable drawn left to left (or right to right) brings the other one with it. */
+export function connect(g: Graph, l: Link): Graph {
+  if (g.links.some((x) => linkId(x) === linkId(l))) return g;
+  const first = !g.links.some((x) => x.from === l.from && x.to === l.to);
+  const added = first && l.out === l.into ? [0, 1].map((c) => ({ ...l, out: c, into: c })) : [l];
+  return { ...g, links: [...g.links, ...added] };
 }
 
 export const linked = (g: Graph, from: string, to: string) =>
   g.links.some((l) => l.from === from && l.to === to);
 
-/** A color stays with its output as long as the output keeps its place on the map. */
-export function lineColor(g: Graph, outputKey: string, stream: boolean): string {
-  if (stream) return STREAM;
-  const free = LINES.filter((c) => c !== STREAM);
-  const i = g.nodes.filter((n) => n.kind === "output").findIndex((n) => n.key === outputKey);
-  return i < 0 ? "#a3acba" : free[i % free.length];
+export function toggleLink(g: Graph, from: string, to: string): Graph {
+  return linked(g, from, to)
+    ? { ...g, links: g.links.filter((l) => l.from !== from || l.to !== to) }
+    : connect(g, { from, to, out: 0, into: 0 });
 }
+
+/** Whether the sound of `from` arrives in `to`, effects included. */
+export function reaches(g: Graph, from: string, to: string): boolean {
+  const seen = new Set([from]);
+  // A set visits what is added to it on the way.
+  for (const id of seen) for (const l of g.links) if (l.from === id) seen.add(l.to);
+  return from !== to && seen.has(to);
+}
+
+export function canConnect(g: Graph, from: string, to: string): boolean {
+  const kind = (id: string) => g.nodes.find((n) => n.id === id)?.kind;
+  const [a, b] = [kind(from), kind(to)];
+  return !!a && !!b && !isSink(a) && !isSource(b) && from !== to && !reaches(g, to, from);
+}
+
+export const patchNode = (g: Graph, id: string, patch: Partial<GraphNode>): Graph =>
+  ({ ...g, nodes: g.nodes.map((n) => (n.id === id ? { ...n, ...patch } : n)) });

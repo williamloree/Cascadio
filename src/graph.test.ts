@@ -1,30 +1,63 @@
+import rust from "../src-tauri/src/model.rs?raw";
 import { expect, test } from "vitest";
-import { addNode, lineColor, linked, nodeId, removeNodes, splitName, toggleLink } from "./graph";
+import { EFFECTS } from "./effects";
+import {
+  addNode, canConnect, connect, insertEffect, linkId, linked, pairOf, reaches, removeNodes, splitName, toggleLink,
+} from "./graph";
 import type { Graph } from "./types";
 
 const empty: Graph = { nodes: [], links: [] };
-const app = nodeId("app", "chrome.exe");
-const out = nodeId("output", "o1");
+const [app, out] = ["app:chrome.exe", "output:o1"];
 const base = addNode(addNode(empty, "app", "chrome.exe", "Chrome"), "output", "o1", "Enceinte");
 
-test("adding twice keeps one block, and blocks do not overlap", () => {
+test("an app is added once, effects as often as wanted, without overlapping", () => {
   expect(addNode(base, "app", "chrome.exe", "Chrome")).toBe(base);
-  const more = addNode(base, "app", "game.exe", "Jeu");
-  expect(more.nodes[2].y).toBeGreaterThan(more.nodes[0].y);
+  const g = addNode(addNode(base, "eq", "", "EQ"), "eq", "", "EQ");
+  expect(g.nodes.map((n) => n.id)).toEqual([app, out, "eq:1", "eq:2"]);
+  expect(g.nodes[3].y).toBeGreaterThan(g.nodes[2].y);
 });
 
-test("a link toggles, and leaves with its block", () => {
+test("a first cable brings the other channel, a crossed one does not", () => {
   const g = toggleLink(base, app, out);
-  expect(linked(g, app, out)).toBe(true);
+  expect(g.links.map((l) => [l.out, l.into])).toEqual([[0, 0], [1, 1]]);
+  expect(pairOf(g, linkId(g.links[0]))).toHaveLength(2);
+  expect(connect(g, g.links[0])).toBe(g);
+  expect(connect(base, { from: app, to: out, out: 0, into: 1 }).links).toHaveLength(1);
   expect(toggleLink(g, app, out).links).toEqual([]);
-  expect(removeNodes(g, [out])).toEqual({ nodes: [g.nodes[0]], links: [] });
+  expect(removeNodes(g, [out]).links).toEqual([]);
 });
 
-test("names and colors", () => {
+test("an effect dropped on a cable takes its place", () => {
+  const g = insertEffect(toggleLink(base, app, out), "eq", "EQ", app, out);
+  expect(linked(g, app, out)).toBe(false);
+  expect(reaches(g, app, out)).toBe(true);
+  expect(g.links).toHaveLength(4);
+  expect(g.links.every((l) => l.out === l.into)).toBe(true);
+});
+
+test("a loop or a cable in the wrong direction is refused", () => {
+  const g = insertEffect(toggleLink(base, app, out), "eq", "EQ", app, out);
+  const two = insertEffect(g, "gain", "G", "eq:1", out);
+  expect(canConnect(two, "eq:1", "gain:1")).toBe(true);
+  expect(canConnect(two, "gain:1", "eq:1")).toBe(false);
+  expect(canConnect(two, out, "eq:1")).toBe(false);
+  expect(canConnect(two, "eq:1", app)).toBe(false);
+  expect(canConnect(two, "eq:1", "eq:1")).toBe(false);
+});
+
+test("names keep the part that tells devices apart", () => {
   expect(splitName("Haut-parleurs (Logitech (R) PRO X)")).toEqual(["Logitech (R) PRO X", "Haut-parleurs"]);
   expect(splitName("HP 25mx (NVIDIA High Definition Audio)")[0]).toBe("HP 25mx");
   expect(splitName("Haut-parleurs (High Definition Audio Device)")[0]).toBe("Haut-parleurs");
   expect(splitName("Casque")).toEqual(["Casque", ""]);
-  const two = addNode(base, "output", "o2", "Casque");
-  expect(lineColor(two, "o1", false)).not.toBe(lineColor(two, "o2", false));
+});
+
+test("the sliders have the limits that the engine accepts", () => {
+  for (const e of EFFECTS) {
+    const name = e.kind[0].toUpperCase() + e.kind.slice(1);
+    const arm = rust.slice(rust.indexOf(`Kind::${name}`)).split("Kind::", 2)[1];
+    const found = [...arm.matchAll(/\("(\w+)", (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\)/g)];
+    const expected = e.params.map((p) => [p.key, p.min, p.max, p.def]);
+    expect(found.map((m) => [m[1], +m[2], +m[3], +m[4]]), e.kind).toEqual(expected);
+  }
 });

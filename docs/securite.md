@@ -1,0 +1,27 @@
+# Sécurité
+
+Revue de toute l'application le 30/12/2026 (version 0.2.0), faite par Claude, sans auditeur extérieur.
+
+## Ce que Patchou peut faire
+Lire le son des applications reliées et des micros placés sur le schéma, changer les volumes et les sorties, écrire dans `Musique\Patchou` et dans son dossier de réglages. Il ne demande pas les droits administrateur. Il n'envoie rien : ses seules connexions vont vers GitHub (mises à jour) et vb-audio.com (sur clic).
+
+## Corrigé pendant la revue
+| Gravité | Problème | Correction |
+| --- | --- | --- |
+| Moyenne | Une vieille version, signée, pouvait être présentée comme une nouvelle | Le numéro est dans la signature et vérifié |
+| Moyenne | Le lancement avec Windows écrivait un chemin sans guillemets : avec un espace dans le dossier, un autre programme pouvait démarrer | Chemin entre guillemets, écrit par Patchou ; un composant extérieur en moins |
+| Moyenne | L'installateur de VB-CABLE (administrateur) était préparé dans un dossier au nom prévisible, où une bibliothèque piégée pouvait attendre | Dossier neuf à chaque fois, refus s'il existe |
+| Faible | Le nom d'une application était lu dans son fichier avec une longueur non contrôlée | Lecture limitée au bloc reçu |
+| Faible | La clé de signature aurait côtoyé les dépendances pendant la compilation | Signature dans une étape à part ; actions GitHub fixées par empreinte |
+
+## Vérifié, rien à corriger
+- La page n'a droit qu'aux commandes de Patchou et aux boutons de sa fenêtre : ni fichiers, ni programmes, ni adresses extérieures (CSP).
+- Chaque schéma reçu ou relu est contrôlé (taille, limites des réglages, boucles). Un fichier de réglages abîmé est mis de côté.
+- Aucun chemin de fichier ne vient de la page.
+- VB-CABLE : HTTPS et empreinte SHA-256 fixée dans le programme.
+- Dépendances : aucune faille connue le 30/12/2026 (`pnpm audit`, base OSV pour Rust). Trois composants signalés « non maintenus » servent à Linux, pas à l'exe Windows.
+
+## Risques acceptés
+- Un programme malveillant déjà lancé sur ta session peut modifier les réglages, l'exe, ou échanger l'installateur de VB-CABLE juste avant la question de Windows. Il a déjà les mêmes droits que toi.
+- L'exe n'a pas de certificat Microsoft : SmartScreen avertit au premier lancement.
+- Qui vole la clé de signature **et** le compte GitHub peut publier une fausse version. Active la double authentification sur GitHub.

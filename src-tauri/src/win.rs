@@ -427,7 +427,9 @@ fn file_description(path: &str) -> Option<String> {
             *lang.add(1)
         );
         let (s, n) = query(&HSTRING::from(key))?;
-        let s = String::from_utf16_lossy(std::slice::from_raw_parts(s, n));
+        // The length is written in the program's file, which may lie: stay inside `data`.
+        let left = data.as_ptr_range().end as usize - s as usize;
+        let s = String::from_utf16_lossy(std::slice::from_raw_parts(s, n.min(left / 2)));
         let s = s.trim_end_matches('\0').trim().to_string();
         (!s.is_empty()).then_some(s)
     }
@@ -495,4 +497,40 @@ fn icon(path: &str) -> Option<String> {
         let b64 = base64::engine::general_purpose::STANDARD.encode(out);
         Some(format!("data:image/png;base64,{b64}"))
     }
+}
+
+const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
+const RUN_NAME: PCWSTR = w!("Patchou");
+
+pub fn starts_with_windows() -> bool {
+    use windows::Win32::System::Registry::*;
+    unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            RUN,
+            RUN_NAME,
+            RRF_RT_REG_SZ,
+            None,
+            None,
+            None,
+        )
+    }
+    .is_ok()
+}
+
+pub fn start_with_windows(on: bool) -> std::result::Result<(), String> {
+    use windows::Win32::System::Registry::*;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    // The quotes matter: without them, a path with a space may start another program.
+    let line = HSTRING::from(format!("\"{}\" --minimized", exe.display()));
+    let done = unsafe {
+        if on {
+            let size = (line.len() as u32 + 1) * 2;
+            let data = Some(line.as_ptr() as *const c_void);
+            RegSetKeyValueW(HKEY_CURRENT_USER, RUN, RUN_NAME, REG_SZ.0, data, size)
+        } else {
+            RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, RUN_NAME)
+        }
+    };
+    done.ok().map_err(|e| e.to_string())
 }

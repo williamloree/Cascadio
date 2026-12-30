@@ -1,42 +1,87 @@
 @import "tailwindcss";
 @import "@xyflow/react/dist/style.css" layer(base);
 
+/* The grey scale of Splitwave: white mixed into the ground, step by step. */
 @theme {
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --color-ground: #15181d;
-  --color-panel: #1d2128;
-  --color-raised: #272c35;
-  --color-edge: #363d49;
-  --color-ink: #eef0f3;
-  --color-soft: #a3acba;
-  --color-warn: #f5b82e;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+  --color-ground: oklch(0.28 0 0);
+  --color-ink: oklch(0.97 0 0);
+  --color-soft: oklch(0.76 0 0);
+  --color-dim: oklch(0.62 0 0);
+  --color-n50: oklch(0.24 0 0);
+  --color-n100: color-mix(in oklch, white 5%, var(--color-ground));
+  --color-n200: color-mix(in oklch, white 10%, var(--color-ground));
+  --color-n300: color-mix(in oklch, white 15%, var(--color-ground));
+  --color-n400: color-mix(in oklch, white 20%, var(--color-ground));
+  --color-n500: color-mix(in oklch, white 28%, var(--color-ground));
+  --color-left-ch: #f26d6d;
+  --color-right-ch: #5b9bff;
 }
 
-html { color-scheme: dark; scrollbar-color: var(--color-edge) transparent; }
+html { color-scheme: dark; scrollbar-color: var(--color-n400) transparent; }
 * { scrollbar-width: thin; }
 html, body, #root { height: 100%; }
-body { background: var(--color-ground); color: var(--color-ink); font-size: 14px; user-select: none; }
-button { cursor: pointer; }
-button:disabled { cursor: default; opacity: 0.5; }
-:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+body { background: var(--color-ground); color: var(--color-ink); font-size: 14px; user-select: none; overflow: hidden; }
+::selection { background: var(--color-right-ch); color: var(--color-n50); }
+:focus-visible { outline: 2px solid var(--color-soft); outline-offset: 1px; }
 
-input[type="range"] { appearance: none; height: 20px; background: transparent; cursor: pointer; }
+@layer components {
+  .button {
+    @apply flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-n400 bg-n200 px-3 text-sm font-medium text-ink transition-colors hover:border-n500 hover:bg-n300 disabled:cursor-default disabled:opacity-50;
+  }
+  .button.red { @apply border-red-500/40 bg-red-500/35 text-red-100 hover:bg-red-500/50; }
+  .button.green { @apply border-emerald-500/40 bg-emerald-500/35 text-emerald-100 hover:bg-emerald-500/50; }
+  .tool {
+    @apply grid size-7 cursor-pointer place-items-center rounded-lg bg-n200 text-soft transition-colors hover:bg-n300 hover:text-ink disabled:cursor-default disabled:opacity-40;
+  }
+  .menu {
+    position-area: bottom span-right;
+    @apply m-0 mt-1.5 min-w-56 rounded-lg border border-n400 bg-n100 py-1 text-ink shadow-lg;
+  }
+  .menu.right { position-area: bottom span-left; }
+  .menu-item { @apply block w-full cursor-pointer px-3 py-1.5 text-left text-sm hover:bg-n300; }
+  .meter { background: linear-gradient(to right, #22c55e 70%, #eab308 70% 90%, #ef4444 90%); }
+}
+button { cursor: pointer; }
+
+input[type="range"] { appearance: none; display: block; width: 100%; height: 18px; background: transparent; cursor: pointer; }
+input[type="range"]:disabled { opacity: 0.5; cursor: default; }
 input[type="range"]::-webkit-slider-runnable-track {
-  height: 6px;
-  border-radius: 3px;
-  background: linear-gradient(to right, var(--tone, var(--color-ink)) var(--level, 0%), var(--color-edge) var(--level, 0%));
+  height: 4px; border-radius: 2px;
+  background: linear-gradient(to right, rgb(0 0 0 / .4) var(--from, 0%), var(--color-soft) var(--from, 0%) var(--to, 0%), rgb(0 0 0 / .4) var(--to, 0%));
 }
 input[type="range"]::-webkit-slider-thumb {
-  appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%;
-  background: var(--color-ground); border: 3px solid var(--color-ink);
+  appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--color-ink);
 }
+input[type="range"].vertical { writing-mode: vertical-lr; direction: rtl; width: 18px; height: 96px; }
+input[type="range"].vertical::-webkit-slider-runnable-track { width: 4px; height: 100%; background: rgb(0 0 0 / .4); }
+input[type="range"].vertical::-webkit-slider-thumb { margin-top: 0; margin-right: -5px; }
 
 .react-flow { --xy-background-color: var(--color-ground); }
-.react-flow__handle { width: 18px; height: 18px; border: 4px solid var(--color-ink); background: var(--color-ground); }
-.react-flow__handle::after { content: ""; position: absolute; inset: -14px; }
-.react-flow__edge-path { stroke-width: 7; stroke-linecap: round; }
-.react-flow__edge.selected .react-flow__edge-path { stroke-width: 10; }
-.react-flow__connection-path { stroke-width: 7; stroke: var(--color-soft); }
-.react-flow__controls-button { background: var(--color-raised); border-color: var(--color-edge); fill: var(--color-ink); }
-.react-flow__controls-button:hover { background: var(--color-edge); }
-.react-flow__node.selected > div { outline: 2px solid var(--color-soft); outline-offset: 2px; }
+.react-flow__node.selected .block-shell { border-color: var(--color-dim); }
+
+/* A socket sits on the edge of its block, at the end of the meter of its channel. */
+.react-flow__handle.socket {
+  width: 7px; height: 12px; min-width: 0; min-height: 0; border: 0; border-radius: 2px; background: currentColor;
+  transition: scale .15s;
+}
+.react-flow__handle.socket.react-flow__handle-left { left: -20px; transform: translateY(-50%); }
+.react-flow__handle.socket.react-flow__handle-right { right: -20px; transform: translateY(-50%); }
+.react-flow__handle.socket::after { content: ""; position: absolute; inset: -3px -12px; }
+.react-flow__handle.socket:hover, .react-flow__handle.socket.connectingto { scale: 1.4; }
+
+.react-flow__edge-path { stroke-width: 2; stroke-dasharray: 5 4; }
+.react-flow__edge.left .react-flow__edge-path { stroke: var(--color-left-ch); }
+.react-flow__edge.right .react-flow__edge-path { stroke: var(--color-right-ch); }
+.react-flow__edge.selected .react-flow__edge-path { stroke-width: 3.5; stroke-dasharray: none; }
+.react-flow__connection-path { stroke: var(--color-soft); stroke-width: 2; }
+/* The cable moves only when sound goes through it, in steps: a smooth one costs far more processor. */
+@media (prefers-reduced-motion: no-preference) {
+  .react-flow__edge.sounding .react-flow__edge-path { animation: flowing .9s steps(9) infinite; }
+}
+@keyframes flowing { to { stroke-dashoffset: -9; } }
+
+.react-flow__controls { box-shadow: none; }
+.react-flow__controls-button { background: transparent; border: 0; fill: var(--color-soft); }
+.react-flow__controls-button:hover { background: var(--color-n200); fill: var(--color-ink); }

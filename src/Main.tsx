@@ -1,58 +1,90 @@
 import {
-  Background, Controls, ReactFlow, applyNodeChanges,
+  Background, BackgroundVariant, Controls, ReactFlow, ReactFlowProvider, applyNodeChanges, useReactFlow,
   type Connection, type Edge, type EdgeChange, type NodeChange,
 } from "@xyflow/react";
-import { Pause, Play, Plus, Radio } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { call, usePatchou } from "./api";
-import { Block, type BlockNode } from "./blocks";
+import { getLive, useLive, usePatchou, useProblem } from "./api";
+import { Block, EditContext, type BlockNode } from "./blocks";
 import { CableDialog } from "./CableDialog";
-import { addNode, lineColor, linked, nodeId, removeNodes, splitName, toggleLink } from "./graph";
-import { AppIcon, Problem } from "./parts";
-import type { Graph, Kind } from "./types";
+import { effect } from "./effects";
+import { addNode, canConnect, connect, insertEffect, linkId, pairOf, patchNode, reaches, removeNodes } from "./graph";
+import { DRAG, Palette, type Item } from "./Palette";
+import { Problem } from "./parts";
+import { TopBar } from "./TopBar";
+import type { Graph, GraphNode } from "./types";
 
 const nodeTypes = { block: Block };
 type View = Record<string, { x: number; y: number; selected?: boolean; width?: number; height?: number }>;
-type Item = { key: string; name: string };
+const typing = (t: EventTarget | null) => t instanceof HTMLInputElement && t.type !== "range";
 
 export function Main() {
-  const { state, settings, setGraph, setEnabled, run, error } = usePatchou();
+  const patchou = usePatchou();
+  const problem = useProblem();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { settings, setGraph, undo, redo } = patchou;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || typing(e.target)) return;
+      const key = e.key.toLowerCase();
+      if (key === "z" || key === "y") {
+        e.preventDefault();
+        (key === "y" || e.shiftKey ? redo : undo)?.();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undo, redo]);
+
+  if (!settings) return problem ? <Problem text={problem} /> : null;
+  return (
+    <div className="flex h-full flex-col">
+      <TopBar {...patchou} settings={settings} />
+      {problem && <Problem text={problem} />}
+      <ReactFlowProvider key={settings.profile}>
+        <Editor graph={settings.graph} setGraph={setGraph} enabled={settings.enabled} onCable={() => dialog.current?.showModal()} />
+      </ReactFlowProvider>
+      <CableDialog ref={dialog} />
+    </div>
+  );
+}
+
+function Editor({ graph, setGraph, enabled, onCable }: {
+  graph: Graph; setGraph: (g: Graph, tag?: string) => void; enabled: boolean; onCable: () => void;
+}) {
   // What React Flow handles live (dragging, selection, sizes); positions are saved on drop.
   const [view, setView] = useState<View>({});
   const [selected, setSelected] = useState<string[]>([]);
-  const dialog = useRef<HTMLDialogElement>(null);
+  const flow = useReactFlow();
+  const stream = useLive((s) => s.outputs.find((o) => o.stream)?.id);
+  const sounding = useLive((s) => [
+    ...s.apps.filter((a) => a.level[0] + a.level[1] > 0.001).map((a) => `app:${a.exe}`),
+    ...s.mics.filter((m) => m.level[0] + m.level[1] > 0.001).map((m) => `mic:${m.id}`),
+    ...Object.entries(s.levels).filter(([, l]) => l[0] + l[1] > 0.001).map(([id]) => id),
+  ]);
 
-  const graph = settings?.graph;
-  const onGain = useCallback((id: string, gain: number) => {
-    if (graph) setGraph({ ...graph, nodes: graph.nodes.map((n) => (n.id === id ? { ...n, gain } : n)) });
-  }, [graph, setGraph]);
-
-  const nodes = useMemo<BlockNode[]>(() => (graph?.nodes ?? []).map((n) => {
-    const output = state.outputs.find((o) => n.kind === "output" && o.id === n.key);
+  const nodes = useMemo<BlockNode[]>(() => graph.nodes.map((n) => {
     const v = view[n.id];
+    const streams = n.kind === "app" && graph.nodes.some((o) => o.kind === "output" && o.key === stream && reaches(graph, n.id, o.id));
     return {
       id: n.id, type: "block", position: { x: v?.x ?? n.x, y: v?.y ?? n.y }, selected: v?.selected,
-      measured: v?.width ? { width: v.width, height: v.height } : undefined,
-      data: {
-        node: n, run, onGain, output,
-        color: graph && n.kind === "output" ? lineColor(graph, n.key, !!output?.stream) : "",
-        app: state.apps.find((a) => n.kind === "app" && a.exe === n.key),
-        mic: state.mics.find((m) => n.kind === "mic" && m.id === n.key),
-      },
+      measured: v?.width ? { width: v.width, height: v.height } : undefined, data: { node: n, streams },
     };
-  }), [graph, state, view, run, onGain]);
+  }), [graph, view, stream]);
 
-  if (!settings || !graph) return error ? <Problem text={error} /> : null;
-  const { enabled } = settings;
-
-  const edges: Edge[] = graph.links.map((l) => {
-    const target = nodes.find((n) => n.id === l.to);
-    const id = `${l.from}>${l.to}`;
+  const edges = useMemo<Edge[]>(() => graph.links.map((l) => {
+    const id = linkId(l);
     return {
-      id, source: l.from, target: l.to, selected: selected.includes(id),
-      style: { stroke: target?.data.color, opacity: enabled && target?.data.output ? 1 : 0.35 },
+      id, source: l.from, target: l.to, sourceHandle: String(l.out), targetHandle: String(l.into),
+      selected: selected.includes(id), className: `${l.out ? "right" : "left"} ${enabled && sounding.includes(l.from) ? "sounding" : ""}`,
+      style: { opacity: enabled ? 1 : 0.4 },
     };
-  });
+  }), [graph, selected, enabled, sounding]);
+
+  const edit = useMemo(() => ({
+    patch: (id: string, patch: Partial<GraphNode>, tag: string) => setGraph(patchNode(graph, id, patch), tag),
+    remove: (id: string) => setGraph(removeNodes(graph, [id])),
+  }), [graph, setGraph]);
 
   const onNodesChange = (changes: NodeChange<BlockNode>[]) => {
     const next = applyNodeChanges(changes.filter((c) => c.type !== "remove"), nodes);
@@ -61,15 +93,14 @@ export function Main() {
     }])));
   };
   const onEdgesChange = (changes: EdgeChange[]) => {
-    for (const c of changes) {
-      if (c.type === "select") setSelected((s) => (c.selected ? [...s, c.id] : s.filter((i) => i !== c.id)));
-    }
+    const off = changes.flatMap((c) => (c.type === "select" && !c.selected ? [c.id] : []));
+    const on = changes.flatMap((c) => (c.type === "select" && c.selected ? [c.id] : []));
+    if (on.length + off.length) setSelected((s) => [...new Set([...s.filter((i) => !off.includes(i)), ...on])]);
   };
-  // One callback for both, so that deleting a block and a line together saves once.
-  const onDelete = (gone: { nodes: BlockNode[]; edges: Edge[] }) => {
-    const ids = gone.edges.map((e) => e.id);
-    const links = graph.links.filter((l) => !ids.includes(`${l.from}>${l.to}`));
-    setGraph(removeNodes({ ...graph, links }, gone.nodes.map((n) => n.id)));
+  // One callback for both, so that deleting a block and a cable together saves once.
+  const drop = (cables: string[], blocks: string[] = []) => {
+    setGraph(removeNodes({ ...graph, links: graph.links.filter((l) => !cables.includes(linkId(l))) }, blocks));
+    setSelected([]);
   };
   const savePositions = (_: unknown, __: BlockNode, moved: BlockNode[]) => setGraph({
     ...graph,
@@ -78,97 +109,64 @@ export function Main() {
       return m ? { ...n, x: m.position.x, y: m.position.y } : n;
     }),
   });
-  const connect = (c: Connection) => {
-    if (!linked(graph, c.source, c.target)) setGraph(toggleLink(graph, c.source, c.target));
+  const onConnect = (c: Connection) =>
+    setGraph(connect(graph, { from: c.source, to: c.target, out: Number(c.sourceHandle), into: Number(c.targetHandle) }));
+
+  const add = useCallback((i: Item, at?: { x: number; y: number }, cable?: string) => {
+    const l = effect(i.kind) && graph.links.find((x) => linkId(x) === cable);
+    if (l) return setGraph(insertEffect(graph, i.kind, i.name, l.from, l.to));
+    setGraph(addNode(graph, i.kind, i.key, i.name, at));
+    if (!at) requestAnimationFrame(() => void flow.fitView({ duration: 200, maxZoom: 1 }));
+  }, [graph, setGraph, flow]);
+
+  const onDrop = (e: React.DragEvent) => {
+    const data = e.dataTransfer.getData(DRAG);
+    if (!data) return;
+    e.preventDefault();
+    const under = document.elementFromPoint(e.clientX, e.clientY)?.closest(".react-flow__edge");
+    const p = flow.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+    add(JSON.parse(data) as Item, { x: p.x - 128, y: p.y - 24 }, under?.getAttribute("data-id") ?? undefined);
+  };
+  const addAll = () => {
+    const s = getLive();
+    const g = s.apps.reduce((h, a) => addNode(h, "app", a.exe, a.name), graph);
+    setGraph(s.outputs.reduce((h, o) => addNode(h, "output", o.id, o.name), g));
+    requestAnimationFrame(() => void flow.fitView({ maxZoom: 1 }));
   };
 
-  const lists: [string, Kind, Item[]][] = [
-    ["Applications", "app", state.apps.map((a) => ({ key: a.exe, name: a.name }))],
-    ["Micros", "mic", state.mics.map((m) => ({ key: m.id, name: m.name }))],
-    ["Sorties", "output", state.outputs.map((o) => ({ key: o.id, name: o.name }))],
-  ];
-  const addAll = () => setGraph(lists
-    .filter(([, kind]) => kind !== "mic")
-    .reduce<Graph>((g, [, kind, items]) => items.reduce((h, i) => addNode(h, kind, i.key, i.name), g), graph));
-
   return (
-    <div className="flex h-full">
-      <aside className="flex w-64 shrink-0 flex-col overflow-y-auto bg-panel p-4">
-        <h1 className="mb-4 text-xl font-semibold">Patchou</h1>
-        <button onClick={() => setEnabled(!enabled)}
-          className={`mb-5 flex items-center justify-center gap-2 rounded-lg px-3 py-2 font-medium ${enabled ? "bg-raised hover:bg-edge" : "bg-warn text-ground"}`}>
-          {enabled ? <Pause size={16} /> : <Play size={16} />}
-          {enabled ? "Mettre en pause" : "En pause : reprendre"}
-        </button>
-        {lists.map(([title, kind, items]) => {
-          const rest = items.filter((i) => !graph.nodes.some((n) => n.id === nodeId(kind, i.key)));
-          return (
-            <section key={kind} className="mb-4">
-              <h2 className="mb-1 text-sm font-medium text-soft">{title}</h2>
-              {rest.map((i) => (
-                <button key={i.key} title={i.name} onClick={() => setGraph(addNode(graph, kind, i.key, i.name))}
-                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-raised">
-                  {kind === "app" && <AppIcon exe={i.key} running size={18} />}
-                  <span className="min-w-0 flex-1 truncate">{kind === "app" ? i.name : splitName(i.name)[0]}</span>
-                  <Plus size={16} className="text-soft" aria-label="Ajouter au schéma" />
-                </button>
-              ))}
-              {rest.length === 0 && (
-                <p className="px-2 text-xs text-soft">{items.length ? "Tout est sur le schéma." : "Rien pour l'instant."}</p>
-              )}
-            </section>
-          );
-        })}
-        <div className="mt-auto space-y-3 pt-4">
-          {!state.outputs.some((o) => o.stream) && (
-            <button onClick={() => dialog.current?.showModal()}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-ink px-3 py-2 font-medium text-ground hover:bg-white">
-              <Radio size={16} />Créer la sortie stream
-            </button>
-          )}
-          <Autostart />
-        </div>
-      </aside>
-
-      <main className="flex min-w-0 flex-1 flex-col">
-        {error && <Problem text={error} />}
-        <div className="relative flex-1">
+    <EditContext value={edit}>
+      <div className="flex min-h-0 flex-1">
+        <main className="relative min-w-0 flex-1" onDrop={onDrop}
+          onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; }}>
           <ReactFlow<BlockNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} colorMode="dark" fitView
-            fitViewOptions={{ maxZoom: 1 }} minZoom={0.4} maxZoom={1.5} deleteKeyCode={["Delete", "Backspace"]}
-            onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onDelete={onDelete} onConnect={connect}
-            onNodeDragStop={savePositions}>
-            <Background gap={28} size={2} color="#262c35" />
+            fitViewOptions={{ maxZoom: 1 }} minZoom={0.3} maxZoom={1.75} deleteKeyCode={["Delete", "Backspace"]}
+            proOptions={{ hideAttribution: true }} connectionRadius={24}
+            onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onNodeDragStop={savePositions}
+            isValidConnection={(c) => canConnect(graph, c.source, c.target)}
+            onEdgeClick={(e, edge) => setSelected(e.altKey ? [edge.id] : pairOf(graph, edge.id))}
+            onDelete={(gone) => drop(gone.edges.map((e) => e.id), gone.nodes.map((n) => n.id))}>
+            <Background variant={BackgroundVariant.Dots} gap={20} size={1.5} color="var(--color-n400)" />
             <Controls showInteractive={false} />
           </ReactFlow>
           {graph.nodes.length === 0 && (
-            <div className="absolute inset-0 grid place-items-center">
+            <div className="pointer-events-none absolute inset-0 grid place-items-center">
               <div className="max-w-sm space-y-4 text-center">
                 <p className="text-lg font-semibold">Quelle application, sur quelle sortie ?</p>
-                <p className="text-soft">Place tes applications et tes sorties, puis tire une ligne de l'une à l'autre.</p>
-                <button onClick={addAll} className="rounded-lg bg-ink px-4 py-2 font-medium text-ground hover:bg-white">
-                  Placer tout ce qui est détecté
-                </button>
+                <p className="text-sm text-soft">Place tes applications et tes sorties, puis tire un câble de l'une à l'autre.</p>
+                <button onClick={addAll} className="button green pointer-events-auto mx-auto">Placer tout ce qui est détecté</button>
               </div>
             </div>
           )}
-        </div>
-        <p className="border-t border-edge px-4 py-2 text-xs text-soft">
-          Tire un rond vers un autre pour relier. Clique une ligne ou un bloc, puis Suppr, pour l'enlever.
-        </p>
-      </main>
-      <CableDialog ref={dialog} />
-    </div>
-  );
-}
-
-function Autostart() {
-  const [on, setOn] = useState(false);
-  useEffect(() => { void call<boolean>("get_autostart").then((v) => setOn(!!v)); }, []);
-  return (
-    <label className="flex cursor-pointer items-center gap-2 text-sm">
-      <input type="checkbox" checked={on} className="size-4 accent-ink"
-        onChange={(e) => { const v = e.target.checked; call("set_autostart", { on: v }).then(() => setOn(v), () => {}); }} />
-      Lancer avec Windows
-    </label>
+          {selected.length > 0 && (
+            <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full border border-n400 bg-n100 py-1 pl-4 pr-1 text-xs text-soft shadow-sm">
+              {selected.length > 1 ? "Câble choisi. Alt + clic pour un seul canal." : "Un seul canal choisi."}
+              <button className="button red" onClick={() => drop(selected)}>Retirer</button>
+            </div>
+          )}
+        </main>
+        <Palette graph={graph} onAdd={(i) => add(i, undefined, selected[0])} onCable={onCable} />
+      </div>
+    </EditContext>
   );
 }

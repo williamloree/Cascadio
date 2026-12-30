@@ -12,17 +12,22 @@ pub const REPO: &str = "williamloree/patchou";
 pub const APP: &str = env!("CARGO_PKG_NAME");
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Minisign (ed25519) public key of the release signing key.
-/// The private key lives outside the repo; see docs/signature.md.
+/// The private key lives outside the repo; see docs/mises-a-jour.md.
 pub const PUBLIC_KEY: &str = "RWQK61aYBmOWafzBFzQA8LLOgDPwuo4wGw8vuJbaLdd3ZJk5edRE2nVL";
 
-/// Checks a minisign signature (patchou.exe.minisig) of `data` against `public_key`.
-pub fn verify(data: &[u8], signature: &str, public_key: &str) -> Result<(), String> {
+/// Checks a minisign signature (patchou.exe.minisig) of `data` against `public_key`. The signed
+/// comment names the version: an old release, with its old flaws, cannot be served as a new one.
+fn verify(data: &[u8], signature: &str, public_key: &str, tag: &str) -> Result<(), String> {
     let pk = minisign_verify::PublicKey::from_base64(public_key)
         .map_err(|e| format!("public key: {e}"))?;
     let sig = minisign_verify::Signature::decode(signature)
         .map_err(|e| format!("invalid signature file: {e}"))?;
     pk.verify(data, &sig, false)
-        .map_err(|e| format!("signature rejected ({e}): update refused"))
+        .map_err(|e| format!("signature rejected ({e}): update refused"))?;
+    if sig.trusted_comment() != format!("{APP} {tag}") {
+        return Err("the signature is for another version: update refused".into());
+    }
+    Ok(())
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -201,7 +206,7 @@ pub fn check_and_install() -> Result<Outcome, String> {
         return Err("SHA-256 mismatch: download rejected".into());
     }
     // The SHA-256 only guards against corruption; the signature proves the exe is ours.
-    verify(&exe, &sig, PUBLIC_KEY)?;
+    verify(&exe, &sig, PUBLIC_KEY, &tag)?;
     let cur = std::env::current_exe().map_err(|e| e.to_string())?;
     let new = cur.with_extension("exe.new");
     let old = cur.with_extension("exe.old");
@@ -243,29 +248,31 @@ mod tests {
     }
 
     fn sign(sk: &minisign::SecretKey, data: &[u8]) -> String {
-        minisign::sign(None, sk, std::io::Cursor::new(data), None, None)
+        let data = std::io::Cursor::new(data);
+        minisign::sign(None, sk, data, Some("patchou v9.0.0"), None)
             .unwrap()
             .into_string()
     }
 
     #[test]
-    fn signatures() {
+    fn only_our_signature_for_this_version_is_accepted() {
         let exe = b"MZ fake patchou.exe".to_vec();
         let (pk, sk) = keypair();
         let sig = sign(&sk, &exe);
-        assert!(verify(&exe, &sig, &pk).is_ok());
+        assert_eq!(verify(&exe, &sig, &pk, "v9.0.0"), Ok(()));
+        // An old release under a new number.
+        assert!(verify(&exe, &sig, &pk, "v9.0.1").is_err());
+        assert!(verify(&exe, &sig.replace("v9.0.0", "v9.0.1"), &pk, "v9.0.1").is_err());
         // One byte changed.
         let mut bad = exe.clone();
         bad[3] ^= 1;
-        assert!(verify(&bad, &sig, &pk).is_err());
-        // Signed by another key.
+        assert!(verify(&bad, &sig, &pk, "v9.0.0").is_err());
+        // Signed by another key, no signature, and the key of the real releases.
         let (_, other) = keypair();
-        assert!(verify(&exe, &sign(&other, &exe), &pk).is_err());
-        // Missing or garbage signature.
-        assert!(verify(&exe, "", &pk).is_err());
-        // The embedded key is a valid minisign key and refuses a foreign signature.
-        assert!(verify(&exe, &sig, PUBLIC_KEY).is_err());
+        assert!(verify(&exe, &sign(&other, &exe), &pk, "v9.0.0").is_err());
+        assert!(verify(&exe, "", &pk, "v9.0.0").is_err());
         assert!(minisign_verify::PublicKey::from_base64(PUBLIC_KEY).is_ok());
+        assert!(verify(&exe, &sig, PUBLIC_KEY, "v9.0.0").is_err());
     }
 
     #[test]
@@ -276,14 +283,20 @@ mod tests {
         );
     }
     /// Checks a real release file against the embedded key:
-    /// PATCHOU_EXE=patchou.exe cargo test signed_file -- --ignored  (reads patchou.exe.minisig)
+    /// PATCHOU_TAG=v0.2.0 PATCHOU_TAG=v0.2.0 PATCHOU_EXE=patchou.exe cargo test signed_file -- --ignored  (reads patchou.exe.minisig)
     #[test]
     #[ignore]
     fn signed_file() {
         let exe = std::env::var("PATCHOU_EXE").unwrap();
         let data = std::fs::read(&exe).unwrap();
         let sig = std::fs::read_to_string(format!("{exe}.minisig")).unwrap();
-        verify(&data, &sig, PUBLIC_KEY).unwrap();
+        verify(
+            &data,
+            &sig,
+            PUBLIC_KEY,
+            &std::env::var("PATCHOU_TAG").unwrap(),
+        )
+        .unwrap();
     }
 
     /// Network: cargo test http -- --ignored

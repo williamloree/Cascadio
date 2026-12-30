@@ -372,7 +372,9 @@ fn an_effect_is_heard_alone_and_the_app_gets_its_volume_back() {
         .map(|f| f.unwrap().path());
     let wav = std::fs::read(files.into_iter().find(is_wav).expect("a recording")).unwrap();
     let left = wav[44..]
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|c| i16::from_le_bytes([c[0], c[1]]))
         .max()
         .unwrap();

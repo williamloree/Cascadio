@@ -16,8 +16,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, RunEvent, WindowEvent};
-use tauri_plugin_autostart::ManagerExt;
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, RunEvent, WebviewWindow, WindowEvent};
 
 use engine::{Cmd, Shared, State};
 use model::{Config, Graph};
@@ -66,6 +65,7 @@ impl From<&Config> for Settings {
 fn update(
     app: &AppHandle,
     ctx: &Ctx,
+    from: Option<&str>,
     change: impl FnOnce(&mut Config) -> Result<(), String>,
 ) -> Result<(), String> {
     let settings = {
@@ -75,7 +75,16 @@ fn update(
         Settings::from(&*c)
     };
     ctx.send(Cmd::Apply);
-    app.emit("settings", settings).map_err(|e| e.to_string())
+    // The window that made the change already shows it, and may have moved on since.
+    for label in app
+        .webview_windows()
+        .keys()
+        .filter(|l| Some(l.as_str()) != from)
+    {
+        app.emit_to(label, "settings", &settings)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -89,9 +98,9 @@ fn get_state(ctx: Ctxt) -> State {
 }
 
 #[tauri::command]
-fn save_graph(app: AppHandle, ctx: Ctxt, graph: Graph) -> Result<(), String> {
+fn save_graph(app: AppHandle, win: WebviewWindow, ctx: Ctxt, graph: Graph) -> Result<(), String> {
     graph.check()?;
-    update(&app, &ctx, |c| {
+    update(&app, &ctx, Some(win.label()), |c| {
         c.graph = graph;
         Ok(())
     })
@@ -99,17 +108,17 @@ fn save_graph(app: AppHandle, ctx: Ctxt, graph: Graph) -> Result<(), String> {
 
 #[tauri::command]
 fn open_profile(app: AppHandle, ctx: Ctxt, name: String) -> Result<(), String> {
-    update(&app, &ctx, |c| c.open_profile(&name))
+    update(&app, &ctx, None, |c| c.open_profile(&name))
 }
 
 #[tauri::command]
 fn rename_profile(app: AppHandle, ctx: Ctxt, name: String) -> Result<(), String> {
-    update(&app, &ctx, |c| c.rename_profile(&name))
+    update(&app, &ctx, None, |c| c.rename_profile(&name))
 }
 
 #[tauri::command]
 fn delete_profile(app: AppHandle, ctx: Ctxt, name: String) -> Result<(), String> {
-    update(&app, &ctx, |c| {
+    update(&app, &ctx, None, |c| {
         c.profiles.remove(&name);
         Ok(())
     })
@@ -133,7 +142,7 @@ fn open_recordings(ctx: Ctxt) -> Result<(), String> {
 
 #[tauri::command]
 fn set_enabled(app: AppHandle, ctx: Ctxt, enabled: bool) -> Result<(), String> {
-    update(&app, &ctx, |c| {
+    update(&app, &ctx, None, |c| {
         c.enabled = enabled;
         Ok(())
     })
@@ -160,14 +169,13 @@ fn install_cable() -> Result<(), String> {
 }
 
 #[tauri::command]
-fn get_autostart(app: AppHandle) -> bool {
-    app.autolaunch().is_enabled().unwrap_or(false)
+fn get_autostart() -> bool {
+    win::starts_with_windows()
 }
 
 #[tauri::command]
-fn set_autostart(app: AppHandle, on: bool) -> Result<(), String> {
-    let a = app.autolaunch();
-    if on { a.enable() } else { a.disable() }.map_err(|e| e.to_string())
+fn set_autostart(on: bool) -> Result<(), String> {
+    win::start_with_windows(on)
 }
 
 #[tauri::command]
@@ -221,7 +229,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
         .on_menu_event(|app, e| match e.id().as_ref() {
             "open" => open_main(app.clone()),
             "pause" => {
-                if let Err(e) = update(app, &app.state::<Ctx>(), |c| {
+                if let Err(e) = update(app, &app.state::<Ctx>(), None, |c| {
                     c.enabled = !c.enabled;
                     Ok(())
                 }) {
@@ -250,7 +258,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
 }
 
 fn any_window(app: &AppHandle) -> bool {
-    let shown = |w: &tauri::WebviewWindow| w.is_visible().unwrap_or(false);
+    let shown = |w: &WebviewWindow| w.is_visible().unwrap_or(false);
     app.webview_windows().values().any(shown)
 }
 
@@ -306,10 +314,6 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             open_main(app.clone())
         }))
-        .plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            Some(vec!["--minimized"]),
-        ))
         .invoke_handler(tauri::generate_handler![
             get_settings,
             get_state,

@@ -11,7 +11,7 @@ export function CableDialog({ ref }: { ref: RefObject<HTMLDialogElement | null> 
   };
   return (
     <dialog ref={ref} aria-labelledby="cable-title"
-      className="m-auto w-[30rem] space-y-4 rounded-2xl bg-panel p-6 text-ink backdrop:bg-black/60">
+      className="m-auto w-[30rem] space-y-4 rounded-2xl border border-n400 bg-n100 p-6 text-ink backdrop:bg-black/60">
       <h2 id="cable-title" className="text-lg font-semibold">Créer la sortie stream</h2>
       {step === "done" ? (
         <p>C'est installé. Si « Stream » n'apparaît pas dans les sorties, redémarre Windows.
@@ -24,11 +24,11 @@ export function CableDialog({ ref }: { ref: RefObject<HTMLDialogElement | null> 
             sur www.vb-cable.com. Un redémarrage peut être nécessaire.</p>
         </>
       )}
-      {problem && <p role="alert" className="text-warn">{problem}</p>}
+      {problem && <p role="alert" className="text-amber-300">{problem}</p>}
       <div className="flex justify-end gap-2">
-        <button onClick={() => ref.current?.close()} className="rounded-lg px-4 py-2 hover:bg-raised">Fermer</button>
+        <button onClick={() => ref.current?.close()} className="button">Fermer</button>
         {step !== "done" && (
-          <button onClick={install} disabled={step === "busy"} className="rounded-lg bg-ink px-4 py-2 font-medium text-ground">
+          <button onClick={install} disabled={step === "busy"} className="button green">
             {step === "busy" ? "Installation…" : "Installer VB-CABLE"}
           </button>
         )}

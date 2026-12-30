@@ -5,3 +5,5 @@ target/
 !.env.example
 *.log
 src-tauri/gen/schemas/
+*.key
+.patchou-signing/

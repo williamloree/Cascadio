@@ -1,14 +1,25 @@
-export type Kind = "app" | "mic" | "output";
-export type GraphNode = { id: string; kind: Kind; key: string; name: string; x: number; y: number; gain: number };
-export type Link = { from: string; to: string };
+export type Kind = "app" | "mic" | "output" | "record" | EffectKind;
+export type EffectKind =
+  | "gain" | "balance" | "eq" | "compressor" | "limiter" | "gate" | "denoise" | "saturator" | "delay" | "reverb";
+export type GraphNode = {
+  id: string; kind: Kind; key: string; name: string; x: number; y: number;
+  params: Record<string, number>; off: boolean;
+};
+/** One cable is one channel: 0 left, 1 right. */
+export type Link = { from: string; to: string; out: number; into: number };
 export type Graph = { nodes: GraphNode[]; links: Link[] };
-export type Settings = { graph: Graph; enabled: boolean };
+export type Settings = { graph: Graph; enabled: boolean; profile: string; profiles: string[]; version: string };
 
+export type Level = [number, number];
 export type AppState = {
-  exe: string; name: string; volume: number; muted: boolean; peak: number; outputs: string[]; stuck: boolean;
+  exe: string; name: string; volume: number; muted: boolean; level: Level; outputs: string[]; copied: boolean;
 };
 export type OutputState = {
-  id: string; name: string; volume: number; muted: boolean; peak: number; default: boolean; stream: boolean;
+  id: string; name: string; volume: number; muted: boolean; level: Level; default: boolean; stream: boolean;
 };
-export type MicState = { id: string; name: string; peak: number };
-export type State = { apps: AppState[]; outputs: OutputState[]; mics: MicState[]; error: string | null };
+export type MicState = { id: string; name: string; level: Level };
+export type Metrics = { uptime: number; latency: number; lost: number; cpu: number; mixers: number };
+export type State = {
+  apps: AppState[]; outputs: OutputState[]; mics: MicState[]; levels: Record<string, Level>;
+  recording: Record<string, number>; metrics: Metrics; error: string | null;
+};

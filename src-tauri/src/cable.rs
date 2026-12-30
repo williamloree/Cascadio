@@ -43,8 +43,12 @@ fn windows_tool(name: &str, args: &[&str]) -> Result<(), String> {
 
 /// Returns once the installer has finished. Windows may still need a restart.
 pub fn install() -> Result<(), String> {
-    let dir = TempDir(std::env::temp_dir().join(format!("patchou-cable-{}", std::process::id())));
-    std::fs::create_dir_all(&dir.0).map_err(|e| e.to_string())?;
+    // Never an existing folder: the installer runs as administrator and would load a library left
+    // there by another program.
+    let now = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_nanos());
+    let path = std::env::temp_dir().join(format!("patchou-cable-{}-{now}", std::process::id()));
+    std::fs::create_dir(&path).map_err(|e| e.to_string())?;
+    let dir = TempDir(path);
     let zip = dir.0.join("cable.zip");
     let (zip_s, dir_s) = (zip.display().to_string(), dir.0.display().to_string());
 

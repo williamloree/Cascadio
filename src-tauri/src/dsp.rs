@@ -32,7 +32,7 @@ pub struct Fx {
 enum State {
     /// Gain, balance: gains reached at the end of the last block.
     Gains(Frame),
-    Eq([[f32; 2]; 10], [Frame; 10], [Frame; 10]),
+    Eq(Vec<[f32; 2]>, Vec<Frame>, Vec<Frame>),
     /// Compressor: current reduction in dB. Gate: opening, samples left before closing.
     Dynamics(f32, f32),
     Limiter(Box<Limiter>),
@@ -45,7 +45,7 @@ enum State {
 impl Fx {
     pub fn new(node: &Node) -> Self {
         let state = match node.kind {
-            Kind::Eq => State::Eq([[0.0; 2]; 10], [[0.0; 2]; 10], [[0.0; 2]; 10]),
+            Kind::Eq => State::Eq(vec![[0.0; 2]; 10], vec![[0.0; 2]; 10], vec![[0.0; 2]; 10]),
             Kind::Compressor | Kind::Gate => State::Dynamics(0.0, 0.0),
             Kind::Limiter => State::Limiter(Box::default()),
             Kind::Denoise => State::Denoise(Box::new(Denoise::new())),

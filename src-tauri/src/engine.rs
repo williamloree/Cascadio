@@ -116,6 +116,9 @@ pub struct Shared {
     pub identities: Mutex<HashMap<String, (String, Option<String>)>>,
 }
 
+/// What each app had before us: its output, its channel volumes.
+type Owed = (BTreeMap<String, Option<String>>, BTreeMap<String, Vec<f32>>);
+
 struct Engine {
     shared: Arc<Shared>,
     enumerator: IMMDeviceEnumerator,
@@ -456,7 +459,7 @@ impl Engine {
 
     fn save(
         &mut self,
-        before: &(BTreeMap<String, Option<String>>, BTreeMap<String, Vec<f32>>),
+        before: &Owed,
         previous: &BTreeMap<String, Option<String>>,
         silenced: &BTreeMap<String, Vec<f32>>,
     ) {

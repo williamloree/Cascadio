@@ -1,4 +1,4 @@
-# Constitution d'Patchou
+# Constitution de Patchou
 
 ## Principes
 
