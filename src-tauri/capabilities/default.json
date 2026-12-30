@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Écouter les événements ; tout le reste passe par les commandes Rust",
+  "windows": ["main", "mini"],
+  "permissions": ["core:event:default"]
+}
