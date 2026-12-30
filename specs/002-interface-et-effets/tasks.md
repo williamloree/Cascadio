@@ -11,4 +11,4 @@
 - [x] T109 Revue de sécurité, `docs/securite.md`
 - [ ] T110 Installer VB-CABLE et écouter dans OBS (William)
 - [ ] T111 Essai avec Chrome, un jeu et Discord (William)
-- [ ] T112 Dépôt GitHub, secret de signature, première release, puis essai réel d'une mise à jour (William donne son accord)
+- [x] T112 Dépôt GitHub, secret de signature, première release, essai réel : une 0.1.9 est passée seule à la 0.2.0
