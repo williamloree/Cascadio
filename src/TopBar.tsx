@@ -1,39 +1,31 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import {
-  Activity, Check, ChevronDown, Cpu, Gauge, Menu, Minus, Redo2, Square, Trash2, TriangleAlert, Undo2, X, type LucideIcon,
-} from "lucide-react";
+import { FolderOpen, Menu, Minus, Plus, Square, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DEMO, call, run, useLive, type usePatchou } from "./api";
 import { clock } from "./parts";
 import type { Settings } from "./types";
 
-type Props = Omit<ReturnType<typeof usePatchou>, "settings" | "setGraph"> & { settings: Settings };
+type Props = Pick<ReturnType<typeof usePatchou>, "setEnabled" | "profile"> & { settings: Settings };
 
-export function TopBar({ settings, setEnabled, profile, undo, redo, savedAt }: Props) {
-  const { enabled } = settings;
+export function TopBar({ settings, setEnabled, profile }: Props) {
   return (
-    <header data-tauri-drag-region className="flex h-10 shrink-0 items-center gap-3 border-b border-ink/5 bg-ground pl-3 pr-1.5">
+    <header data-tauri-drag-region className="flex h-13 shrink-0 items-center gap-4 pl-4 pr-2">
       <Logo />
       <Profiles settings={settings} profile={profile} />
-      <div data-tauri-drag-region className="ml-auto flex items-center gap-2">
-        <Metrics enabled={enabled} />
-        <button className="tool" title="Annuler (Ctrl+Z)" aria-label="Annuler" disabled={!undo} onClick={() => undo?.()}><Undo2 size={15} /></button>
-        <button className="tool" title="Rétablir (Ctrl+Maj+Z)" aria-label="Rétablir" disabled={!redo} onClick={() => redo?.()}><Redo2 size={15} /></button>
-        <Saved at={savedAt} />
-        <button onClick={() => setEnabled(!enabled)} className={`button w-24 ${enabled ? "red" : "green"}`}>
-          {enabled ? "Arrêter" : "Activer"}
-        </button>
+      <Readout enabled={settings.enabled} />
+      <Power on={settings.enabled} onChange={setEnabled} />
+      <div className="flex">
         <AppMenu version={settings.version} />
+        <WindowButtons />
       </div>
-      <WindowButtons />
     </header>
   );
 }
 
 export function Logo() {
   return (
-    <h1 className="pointer-events-none flex items-center gap-2 text-sm font-semibold">
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden fill="none" strokeWidth="2.6" strokeLinecap="round">
+    <h1 className="pointer-events-none flex shrink-0 items-center gap-2 text-lg">
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden fill="none" strokeWidth="2.6" strokeLinecap="round">
         <path d="M4 8c8 0 8 8 16 8" stroke="var(--color-left-ch)" /><path d="M4 16c8 0 8-8 16-8" stroke="var(--color-right-ch)" />
       </svg>
       Patchou
@@ -41,45 +33,44 @@ export function Logo() {
   );
 }
 
-function Badge(p: { icon: LucideIcon; text: string; title: string; tone?: string }) {
+export function Power({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   return (
-    <span title={p.title} className="flex items-center gap-1.5 rounded-md border border-ink/10 px-2 py-0.5 font-mono text-xs tabular-nums text-soft">
-      <p.icon size={13} className={p.tone ?? "text-dim"} aria-hidden />{p.text}
-    </span>
+    <button role="switch" aria-checked={on} onClick={() => onChange(!on)} title={on ? "Tout rendre à Windows" : "Appliquer le schéma"}
+      className="flex shrink-0 items-center gap-2.5 text-sm">
+      <span className="w-[70px] whitespace-nowrap text-right">{on ? "En marche" : "Arrêté"}</span>
+      <span className={`flex h-7 w-12 items-center rounded-md p-1 transition-colors ${on ? "bg-amber" : "bg-well"}`}>
+        <span className={`h-5 w-5 rounded-[3px] transition-transform ${on ? "translate-x-5 bg-coal" : "bg-mute"}`} />
+      </span>
+    </button>
   );
 }
 
-function Metrics({ enabled }: { enabled: boolean }) {
+function Readout({ enabled }: { enabled: boolean }) {
   const m = useLive((s) => ({ ...s.metrics, cpu: Math.round(s.metrics.cpu * 10) / 10 }));
+  const cells: [string, string, string, string?][] = [
+    ["durée", enabled ? clock(m.uptime) : "–", "Temps depuis la mise en marche", "max-[1180px]:hidden"],
+    ["retard", `${m.latency} ms`, m.latency
+      ? "Retard ajouté aux sons copiés ou transformés. Une application reliée directement à une sortie n'en a aucun."
+      : "Aucun retard : Windows joue chaque application directement sur sa sortie."],
+    ["pertes", String(m.lost), "Petites coupures dans les sons copiés, depuis le lancement"],
+    ["qualité", "48 kHz", "48 000 mesures du son par seconde", "max-[1100px]:hidden"],
+    ["processeur", `${m.cpu.toLocaleString("fr-FR")} %`, "Part du processeur utilisée, fenêtre comprise"],
+  ];
   return (
-    <>
-      {enabled && <span className="font-mono text-xs tabular-nums text-soft" title="Temps depuis l'activation">{clock(m.uptime)}</span>}
-      <Badge icon={Gauge} text={`${m.latency} ms`} title={m.latency
-        ? "Retard ajouté aux sons que Patchou copie ou transforme. Une application reliée directement à une sortie n'a aucun retard."
-        : "Aucun retard : Windows joue chaque application directement sur sa sortie."} />
-      <Badge icon={TriangleAlert} text={`${m.lost} perte${m.lost > 1 ? "s" : ""}`} tone={m.lost ? "text-amber-400" : undefined}
-        title="Petites coupures dans les sons que Patchou copie, depuis le lancement" />
-      <Badge icon={Activity} text="48 kHz" title="Qualité de travail : 48 000 mesures du son par seconde" />
-      <Badge icon={Cpu} text={`${m.cpu.toLocaleString("fr-FR")} %`} title="Part du processeur utilisée par Patchou, fenêtre comprise" />
-    </>
+    <dl className="flex h-9 shrink-0 items-center gap-5 rounded-md bg-well px-4 text-sm">
+      {cells.map(([label, value, help, hide = ""]) => (
+        <div key={label} title={help} className={`flex items-baseline gap-1.5 ${hide}`}>
+          <dt className="text-xs text-mute">{label}</dt>
+          <dd className={label === "pertes" && m.lost ? "text-amber" : ""}>{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
-function Saved({ at }: { at: number }) {
-  const [now, setNow] = useState(at);
-  useEffect(() => {
-    if (!at) return;
-    const t = setInterval(() => setNow(Date.now()), 5000);
-    return () => clearInterval(t);
-  }, [at]);
-  if (!at) return null;
-  const s = Math.max(0, Math.round((now - at) / 1000));
-  const ago = s < 5 ? "à l'instant" : s < 60 ? `il y a ${s} s` : `il y a ${Math.floor(s / 60)} min`;
-  return <span className="flex items-center gap-1 text-[11px] text-soft max-[1240px]:hidden"><Check size={12} className="text-emerald-400" />Enregistré {ago}</span>;
-}
+const TAB = "h-8 shrink-0 rounded-md px-3 text-sm";
 
-const close = (id: string) => document.getElementById(id)?.hidePopover();
-
+/** One tab per setup. The open one is a field: click it to rename it. */
 function Profiles({ settings, profile }: { settings: Settings; profile: Props["profile"] }) {
   const [name, setName] = useState<string | null>(null);
   const rename = () => {
@@ -91,28 +82,23 @@ function Profiles({ settings, profile }: { settings: Settings; profile: Props["p
     let i = used.length + 1;
     while (used.includes(`Schéma ${i}`)) i++;
     profile("open_profile", `Schéma ${i}`);
-    close("profiles");
   };
+  // In a fixed order: a tab must not move when it is opened.
+  const all = [settings.profile, ...settings.profiles].sort((a, b) => a.localeCompare(b, "fr"));
   return (
-    <div className="flex items-center gap-1">
-      <input aria-label="Nom du schéma" title="Clique pour renommer ce schéma" maxLength={40} value={name ?? settings.profile}
-        onChange={(e) => setName(e.target.value)} onBlur={rename}
-        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-        className="h-6.5 rounded-lg bg-n100 px-2.5 text-sm text-soft field-sizing-content min-w-16 max-w-52 hover:bg-n200 hover:text-ink focus:text-ink" />
-      <button className="tool" popoverTarget="profiles" aria-label="Changer de schéma" title="Changer de schéma"><ChevronDown size={15} /></button>
-      <div id="profiles" popover="auto" className="menu">
-        <p className="px-3 py-1 text-[11px] text-soft">Tes schémas</p>
-        <p className="flex items-center gap-2 px-3 py-1.5 text-sm"><Check size={14} className="text-emerald-400" />{settings.profile}</p>
-        {settings.profiles.map((p) => (
-          <div key={p} className="flex items-center pr-1.5 hover:bg-n300">
-            <button className="flex-1 truncate py-1.5 pl-[34px] pr-3 text-left text-sm" onClick={() => { profile("open_profile", p); close("profiles"); }}>{p}</button>
-            <Remove onConfirm={() => profile("delete_profile", p)} name={p} />
-          </div>
+    <nav data-tauri-drag-region aria-label="Schémas" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+      {all.map((p) => p === settings.profile
+        ? <input key="open" aria-label="Nom du schéma ouvert" title="Clique pour renommer" maxLength={40} value={name ?? p}
+            onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+            className={`${TAB} max-w-44 bg-desk3 field-sizing-content`} />
+        : (
+          <span key={p} className="group flex shrink-0 items-center rounded-md text-mute focus-within:bg-desk2 hover:bg-desk2">
+            <button className={`${TAB} max-w-44 truncate hover:text-cream`} onClick={() => profile("open_profile", p)}>{p}</button>
+            <Remove name={p} onConfirm={() => profile("delete_profile", p)} />
+          </span>
         ))}
-        <div className="my-1 border-t border-n400" />
-        <button className="menu-item" onClick={create}>Nouveau schéma</button>
-      </div>
-    </div>
+      <button className="icon-button" onClick={create} aria-label="Nouveau schéma" title="Nouveau schéma"><Plus size={16} /></button>
+    </nav>
   );
 }
 
@@ -120,8 +106,9 @@ function Profiles({ settings, profile }: { settings: Settings; profile: Props["p
 function Remove({ name, onConfirm }: { name: string; onConfirm: () => void }) {
   const [sure, setSure] = useState(false);
   return sure
-    ? <button autoFocus className="rounded px-2 py-0.5 text-xs text-red-300 hover:bg-red-500/20" onClick={onConfirm} onBlur={() => setSure(false)}>Supprimer ?</button>
-    : <button className="rounded p-1 text-soft hover:text-ink" aria-label={`Supprimer ${name}`} onClick={() => setSure(true)}><Trash2 size={13} /></button>;
+    ? <button autoFocus className="mr-1 rounded bg-amber px-2 py-0.5 text-xs text-coal" onClick={onConfirm} onBlur={() => setSure(false)}>Supprimer ?</button>
+    : <button className="mr-1 hidden rounded p-1 hover:text-cream group-focus-within:block group-hover:block" aria-label={`Supprimer ${name}`}
+        onClick={() => setSure(true)}><Trash2 size={13} /></button>;
 }
 
 function AppMenu({ version }: { version: string }) {
@@ -129,16 +116,15 @@ function AppMenu({ version }: { version: string }) {
   useEffect(() => { void call<boolean>("get_autostart").then((v) => setAuto(!!v)); }, []);
   return (
     <>
-      <button className="tool" popoverTarget="menu" aria-label="Menu" title="Menu"><Menu size={15} /></button>
-      <div id="menu" popover="auto" className="menu right">
-        <label className="menu-item flex cursor-pointer items-center gap-2">
-          <input type="checkbox" checked={auto} className="accent-emerald-500"
+      <button className="icon-button" popoverTarget="menu" aria-label="Menu" title="Menu"><Menu size={17} /></button>
+      <div id="menu" popover="auto" className="menu">
+        <label className="menu-item cursor-pointer">
+          <input type="checkbox" checked={auto} className="size-4 accent-coal"
             onChange={(e) => { const on = e.target.checked; call("set_autostart", { on }).then(() => setAuto(on), () => {}); }} />
           Lancer avec Windows
         </label>
-        <button className="menu-item" onClick={() => { run("open_recordings"); close("menu"); }}>Ouvrir les enregistrements</button>
-        <div className="my-1 border-t border-n400" />
-        <p className="px-3 py-1 text-[11px] text-soft">Version {version}, mises à jour automatiques</p>
+        <button className="menu-item" onClick={() => run("open_recordings")}><FolderOpen size={16} />Ouvrir les enregistrements</button>
+        <p className="px-3 py-2 text-xs text-coal2">Version {version}, mises à jour automatiques</p>
       </div>
     </>
   );
@@ -147,11 +133,11 @@ function AppMenu({ version }: { version: string }) {
 function WindowButtons() {
   const win = DEMO ? null : getCurrentWindow();
   return (
-    <div className="flex items-center gap-0.5">
-      <button className="tool" aria-label="Réduire" onClick={() => win?.minimize()}><Minus size={15} /></button>
-      <button className="tool" aria-label="Agrandir" onClick={() => win?.toggleMaximize()}><Square size={12} /></button>
-      <button className="tool hover:!bg-red-500 hover:!text-white" aria-label="Fermer" title="Fermer (Patchou reste près de l'horloge)"
-        onClick={() => win?.close()}><X size={15} /></button>
-    </div>
+    <>
+      <button className="icon-button" aria-label="Réduire" onClick={() => win?.minimize()}><Minus size={16} /></button>
+      <button className="icon-button" aria-label="Agrandir" onClick={() => win?.toggleMaximize()}><Square size={12} /></button>
+      <button className="icon-button hover:!bg-red-600 hover:!text-white" aria-label="Fermer" title="Fermer (reste près de l'horloge)"
+        onClick={() => win?.close()}><X size={17} /></button>
+    </>
   );
 }

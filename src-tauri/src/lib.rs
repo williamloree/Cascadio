@@ -298,7 +298,15 @@ fn import_old_settings(path: &std::path::Path) {
         .filter(|o| o.exists() && !path.exists())
         && let Some(dir) = path.parent()
     {
-        let _ = std::fs::create_dir_all(dir).and_then(|()| std::fs::copy(old, path));
+        let copied = std::fs::create_dir_all(dir).and_then(|()| std::fs::copy(old, path));
+        if copied.is_ok() {
+            let mut c = Config::load(path);
+            // The sound went from left to right, it now goes down, and the blocks are larger.
+            for n in &mut c.graph.nodes {
+                (n.x, n.y) = (n.y * 1.7, n.x * 1.3);
+            }
+            let _ = c.save(path);
+        }
     }
 }
 

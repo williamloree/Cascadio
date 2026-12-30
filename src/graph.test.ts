@@ -14,7 +14,7 @@ test("an app is added once, effects as often as wanted, without overlapping", ()
   expect(addNode(base, "app", "chrome.exe", "Chrome")).toBe(base);
   const g = addNode(addNode(base, "eq", "", "EQ"), "eq", "", "EQ");
   expect(g.nodes.map((n) => n.id)).toEqual([app, out, "eq:1", "eq:2"]);
-  expect(g.nodes[3].y).toBeGreaterThan(g.nodes[2].y);
+  expect(g.nodes[3].x).toBeGreaterThan(g.nodes[2].x + 320);
 });
 
 test("a first cable brings the other channel, a crossed one does not", () => {

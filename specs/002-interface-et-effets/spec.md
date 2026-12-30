@@ -2,8 +2,10 @@
 
 **Demande (30/12/2026)** : même interface que Splitwave, plus pratique et plus belle ; un nom moins fade ; une barre du haut avec les chiffres utiles ; gauche et droite séparées ; ce qui manquait à la 0.1 ; des mises à jour invisibles ; une revue de sécurité.
 
+**Changement (30/12/2026)** : l'interface ne doit plus ressembler à Splitwave. Elle devient une table de studio : le son descend des sources (étagère du haut) aux sorties (étagère du bas), effets à gauche, modules clairs, boutons rotatifs, curseurs qui montrent le niveau, câbles pleins sans animation. Mêmes fonctions.
+
 ## Scénarios
-1. **Schéma (P1)** : glisser une source, une sortie ou un effet depuis la palette ; tirer un câble par canal. Le premier câble droit amène l'autre. Un effet lâché sur un câble se place dessus.
+1. **Schéma (P1)** : glisser une source, une sortie ou un effet depuis son étagère ; tirer un câble par canal. Le premier câble droit amène l'autre. Un effet lâché sur un câble se place dessus.
 2. **Barre du haut (P1)** : durée, retard ajouté, coupures, fréquence, processeur, annuler et rétablir, arrêt, choix du schéma.
 3. **Volume du stream (P1)** : baisser une application chez soi ne change pas ce qu'entendent les spectateurs.
 4. **Vieilles applications (P1)** : celle que Windows ne déplace pas est copiée au bout de 3 secondes, sans la relancer.

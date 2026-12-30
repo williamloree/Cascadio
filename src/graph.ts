@@ -25,16 +25,17 @@ export function newId(g: Graph, kind: Kind, key: string): string {
   return `${kind}:${i}`;
 }
 
-const COLUMN = (k: Kind) => (isSource(k) ? 0 : isSink(k) ? 760 : 380);
+/** The sound goes down: sources, then effects, then outputs. */
+const ROW = (k: Kind) => (isSource(k) ? 0 : isSink(k) ? 600 : 260);
 
 export function addNode(
   g: Graph, kind: Kind, key: string, name: string, at?: { x: number; y: number },
 ): Graph {
   const id = newId(g, kind, key);
   if (g.nodes.some((n) => n.id === id)) return g;
-  const column = g.nodes.filter((n) => Math.abs(n.x - COLUMN(kind)) < 200);
-  const y = column.length ? Math.max(...column.map((n) => n.y)) + 220 : 0;
-  const node: GraphNode = { id, kind, key, name, params: {}, off: false, ...(at ?? { x: COLUMN(kind), y }) };
+  const row = g.nodes.filter((n) => Math.abs(n.y - ROW(kind)) < 150);
+  const x = row.length ? Math.max(...row.map((n) => n.x)) + (row.some((n) => n.kind === "eq") ? 350 : 280) : 0;
+  const node: GraphNode = { id, kind, key, name, params: {}, off: false, ...(at ?? { x, y: ROW(kind) }) };
   return { ...g, nodes: [...g.nodes, node] };
 }
 

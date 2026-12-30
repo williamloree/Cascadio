@@ -1,87 +1,91 @@
 @import "tailwindcss";
 @import "@xyflow/react/dist/style.css" layer(base);
 
-/* The grey scale of Splitwave: white mixed into the ground, step by step. */
+/* A studio desk: petrol table, enamel modules, and the two colours of the logo for the cables. */
 @theme {
-  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "Cascadia Mono", Consolas, monospace;
-  --color-ground: oklch(0.28 0 0);
-  --color-ink: oklch(0.97 0 0);
-  --color-soft: oklch(0.76 0 0);
-  --color-dim: oklch(0.62 0 0);
-  --color-n50: oklch(0.24 0 0);
-  --color-n100: color-mix(in oklch, white 5%, var(--color-ground));
-  --color-n200: color-mix(in oklch, white 10%, var(--color-ground));
-  --color-n300: color-mix(in oklch, white 15%, var(--color-ground));
-  --color-n400: color-mix(in oklch, white 20%, var(--color-ground));
-  --color-n500: color-mix(in oklch, white 28%, var(--color-ground));
+  --font-sans: Bahnschrift, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --color-well: oklch(0.21 0.028 205);
+  --color-desk: oklch(0.29 0.034 205);
+  --color-desk2: oklch(0.35 0.036 205);
+  --color-desk3: oklch(0.42 0.038 205);
+  --color-cream: oklch(0.95 0.012 110);
+  --color-mute: oklch(0.79 0.025 195);
+  --color-enamel: oklch(0.91 0.014 150);
+  --color-enamel2: oklch(0.84 0.02 160);
+  --color-coal: oklch(0.25 0.03 205);
+  --color-coal2: oklch(0.42 0.03 205);
+  --color-amber: oklch(0.83 0.15 82);
   --color-left-ch: #f26d6d;
   --color-right-ch: #5b9bff;
 }
 
-html { color-scheme: dark; scrollbar-color: var(--color-n400) transparent; }
-* { scrollbar-width: thin; }
+html { color-scheme: dark; }
+* { scrollbar-width: thin; scrollbar-color: var(--color-desk3) transparent; }
 html, body, #root { height: 100%; }
-body { background: var(--color-ground); color: var(--color-ink); font-size: 14px; user-select: none; overflow: hidden; }
-::selection { background: var(--color-right-ch); color: var(--color-n50); }
-:focus-visible { outline: 2px solid var(--color-soft); outline-offset: 1px; }
+body {
+  background: var(--color-desk); color: var(--color-cream); font-size: 14px; font-variant-numeric: tabular-nums;
+  user-select: none; overflow: hidden;
+}
+::selection { background: var(--color-amber); color: var(--color-coal); }
+:focus-visible { outline: 2px solid var(--color-amber); outline-offset: 2px; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .4; }
 
 @layer components {
-  .button {
-    @apply flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-n400 bg-n200 px-3 text-sm font-medium text-ink transition-colors hover:border-n500 hover:bg-n300 disabled:cursor-default disabled:opacity-50;
+  .button { @apply flex h-8 items-center justify-center gap-2 rounded-md bg-desk3 px-3.5 text-sm text-cream hover:brightness-115; }
+  .button.main { @apply bg-amber text-coal; }
+  .icon-button { @apply grid size-8 shrink-0 place-items-center rounded-md text-mute hover:bg-desk3 hover:text-cream disabled:hover:bg-transparent; }
+  .chip {
+    @apply flex h-9 max-w-52 shrink-0 cursor-grab items-center gap-2 rounded-full bg-desk2 pl-2.5 pr-3.5 text-sm text-cream hover:bg-desk3;
   }
-  .button.red { @apply border-red-500/40 bg-red-500/35 text-red-100 hover:bg-red-500/50; }
-  .button.green { @apply border-emerald-500/40 bg-emerald-500/35 text-emerald-100 hover:bg-emerald-500/50; }
-  .tool {
-    @apply grid size-7 cursor-pointer place-items-center rounded-lg bg-n200 text-soft transition-colors hover:bg-n300 hover:text-ink disabled:cursor-default disabled:opacity-40;
-  }
-  .menu {
-    position-area: bottom span-right;
-    @apply m-0 mt-1.5 min-w-56 rounded-lg border border-n400 bg-n100 py-1 text-ink shadow-lg;
-  }
-  .menu.right { position-area: bottom span-left; }
-  .menu-item { @apply block w-full cursor-pointer px-3 py-1.5 text-left text-sm hover:bg-n300; }
-  .meter { background: linear-gradient(to right, #22c55e 70%, #eab308 70% 90%, #ef4444 90%); }
+  .chip.placed { @apply cursor-pointer bg-transparent text-mute ring-1 ring-inset ring-desk3 hover:bg-desk2; }
+  .menu { position-area: bottom span-left; @apply m-0 mt-2 min-w-60 rounded-lg bg-enamel p-1.5 text-coal shadow-xl; }
+  .menu-item { @apply flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-enamel2; }
 }
-button { cursor: pointer; }
 
-input[type="range"] { appearance: none; display: block; width: 100%; height: 18px; background: transparent; cursor: pointer; }
-input[type="range"]:disabled { opacity: 0.5; cursor: default; }
-input[type="range"]::-webkit-slider-runnable-track {
-  height: 4px; border-radius: 2px;
-  background: linear-gradient(to right, rgb(0 0 0 / .4) var(--from, 0%), var(--color-soft) var(--from, 0%) var(--to, 0%), rgb(0 0 0 / .4) var(--to, 0%));
+/* Modules. An effect is the dark one: it changes the sound, it neither makes it nor plays it. */
+.module { border-radius: 10px; background: var(--color-enamel); color: var(--color-coal); box-shadow: 0 3px 0 oklch(0.19 0.03 205); --soft: var(--color-coal2); --groove: oklch(0.3 0.03 205); --cap: white; }
+.module.effect { background: var(--color-desk2); color: var(--color-cream); --soft: var(--color-mute); --groove: var(--color-well); --cap: var(--color-cream); }
+.react-flow__node.selected .module { outline: 2px solid var(--color-amber); outline-offset: 2px; }
+.module .soft { color: var(--soft); }
+
+/* A fader: the groove shows the level of each channel, the cap sets the volume. */
+.fader { position: relative; height: 26px; }
+.fader .groove { position: absolute; inset: 7px 0; border-radius: 4px; background: var(--groove); padding: 2px 3px; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+.level { flex: 1; border-radius: 1px; transform-origin: left; }
+input[type="range"] { appearance: none; background: transparent; cursor: pointer; }
+.fader input[type="range"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; }
+.fader input::-webkit-slider-thumb {
+  appearance: none; width: 13px; height: 26px; border-radius: 3px; box-shadow: 0 1px 2px rgb(0 0 0 / .45);
+  background: linear-gradient(to right, transparent 5.5px, var(--color-coal) 5.5px 7.5px, transparent 7.5px), var(--cap);
 }
-input[type="range"]::-webkit-slider-thumb {
-  appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--color-ink);
+input[type="range"].vertical { writing-mode: vertical-lr; direction: rtl; width: 20px; height: 96px; margin: 0; }
+input.vertical::-webkit-slider-runnable-track { width: 4px; height: 100%; border-radius: 2px; background: var(--groove); }
+input.vertical::-webkit-slider-thumb {
+  appearance: none; width: 18px; height: 10px; margin-left: -7px; border-radius: 2px;
+  background: linear-gradient(transparent 4px, var(--color-coal) 4px 6px, transparent 6px), var(--cap);
 }
-input[type="range"].vertical { writing-mode: vertical-lr; direction: rtl; width: 18px; height: 96px; }
-input[type="range"].vertical::-webkit-slider-runnable-track { width: 4px; height: 100%; background: rgb(0 0 0 / .4); }
-input[type="range"].vertical::-webkit-slider-thumb { margin-top: 0; margin-right: -5px; }
+.knob { touch-action: none; cursor: ns-resize; border-radius: 50%; }
+.knob:has(:focus-visible) { outline: 2px solid var(--color-amber); outline-offset: 2px; }
 
-.react-flow { --xy-background-color: var(--color-ground); }
-.react-flow__node.selected .block-shell { border-color: var(--color-dim); }
-
-/* A socket sits on the edge of its block, at the end of the meter of its channel. */
-.react-flow__handle.socket {
-  width: 7px; height: 12px; min-width: 0; min-height: 0; border: 0; border-radius: 2px; background: currentColor;
-  transition: scale .15s;
+.react-flow { --xy-background-color: var(--color-desk); }
+/* Jacks: a ring in the colour of the channel around a hole. */
+.react-flow__handle.jack {
+  width: 18px; height: 18px; border: 4px solid; border-radius: 50%; background: var(--color-well);
+  box-shadow: 0 0 0 2px oklch(0.19 0.03 205);
 }
-.react-flow__handle.socket.react-flow__handle-left { left: -20px; transform: translateY(-50%); }
-.react-flow__handle.socket.react-flow__handle-right { right: -20px; transform: translateY(-50%); }
-.react-flow__handle.socket::after { content: ""; position: absolute; inset: -3px -12px; }
-.react-flow__handle.socket:hover, .react-flow__handle.socket.connectingto { scale: 1.4; }
+.react-flow__handle.jack::after { content: ""; position: absolute; inset: -10px -9px; }
+.jack.left { left: calc(50% - 18px); border-color: var(--color-left-ch); }
+.jack.right { left: calc(50% + 18px); border-color: var(--color-right-ch); }
+.jack.connectingto, .react-flow__handle.jack:hover { background: var(--color-amber); }
 
-.react-flow__edge-path { stroke-width: 2; stroke-dasharray: 5 4; }
-.react-flow__edge.left .react-flow__edge-path { stroke: var(--color-left-ch); }
-.react-flow__edge.right .react-flow__edge-path { stroke: var(--color-right-ch); }
-.react-flow__edge.selected .react-flow__edge-path { stroke-width: 3.5; stroke-dasharray: none; }
-.react-flow__connection-path { stroke: var(--color-soft); stroke-width: 2; }
-/* The cable moves only when sound goes through it, in steps: a smooth one costs far more processor. */
-@media (prefers-reduced-motion: no-preference) {
-  .react-flow__edge.sounding .react-flow__edge-path { animation: flowing .9s steps(9) infinite; }
-}
-@keyframes flowing { to { stroke-dashoffset: -9; } }
-
-.react-flow__controls { box-shadow: none; }
-.react-flow__controls-button { background: transparent; border: 0; fill: var(--color-soft); }
-.react-flow__controls-button:hover { background: var(--color-n200); fill: var(--color-ink); }
+.cable { fill: none; stroke-linecap: round; pointer-events: none; }
+.cable.sleeve { stroke: oklch(0.19 0.03 205); stroke-width: 8; }
+.cable.core { stroke-width: 4.5; }
+.react-flow__edge.left .core { stroke: color-mix(in oklch, var(--color-left-ch) 55%, var(--color-desk)); }
+.react-flow__edge.right .core { stroke: color-mix(in oklch, var(--color-right-ch) 55%, var(--color-desk)); }
+.react-flow__edge.sounding.left .core { stroke: var(--color-left-ch); }
+.react-flow__edge.sounding.right .core { stroke: var(--color-right-ch); }
+.react-flow__edge.selected .sleeve { stroke: var(--color-amber); }
+.react-flow__edge:hover .sleeve { stroke: var(--color-mute); }
+.react-flow__connection-path { stroke: var(--color-amber); stroke-width: 4.5; stroke-linecap: round; }

@@ -6,7 +6,7 @@ Version 0.2.0, Windows 10 (2004) ou 11.
 
 ## Ce que ça fait
 
-- **Relier** une application à une ou plusieurs sorties, sur un schéma. Un câble rouge pour la gauche, un bleu pour la droite.
+- **Relier** une application à une ou plusieurs sorties, sur une table : ce qui joue en haut, les sorties en bas, les effets à gauche. Un câble rouge pour la gauche, un bleu pour la droite.
 - **Sans retard** quand c'est direct : Windows déplace lui-même l'application, il n'y a ni copie ni doublon.
 - **Une sortie stream** pour OBS, avec le pilote VB-CABLE de VB-Audio (donationware, www.vb-cable.com). Chaque application y a son propre volume. Dans OBS : source « Capture audio (entrée) », « CABLE Output ».
 - **Dix effets** à glisser sur un câble : volume, gauche / droite, égaliseur, anti-bruit, porte de bruit, compresseur, limiteur, saturation, écho, réverbération.
@@ -56,4 +56,4 @@ cargo test --test live -- --ignored --test-threads=1   # vrai matériel, deux so
 
 Les réglages sont dans `%APPDATA%\fr.williamloree.patchou\config.json`. Spécifications, plans et tâches : `specs/`. Sécurité : [docs/securite.md](docs/securite.md).
 
-L'interface et les fonctions suivent [Splitwave](https://github.com/Horuse/Splitwave) (MIT) ; le code est écrit de zéro. Licence MIT.
+Les fonctions sont inspirées de [Splitwave](https://github.com/Horuse/Splitwave) (MIT) ; l'interface et le code sont écrits de zéro. Licence MIT.
