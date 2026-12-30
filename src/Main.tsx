@@ -4,7 +4,7 @@ import {
 } from "@xyflow/react";
 import { Maximize, Redo2, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getLive, useLive, usePatchou, useProblem } from "./api";
+import { getLive, useLive, useCascadio, useProblem } from "./api";
 import { Block, Cable, EditContext, type BlockNode } from "./blocks";
 import { CableDialog } from "./CableDialog";
 import { effect } from "./effects";
@@ -20,10 +20,10 @@ type View = Record<string, { x: number; y: number; selected?: boolean; width?: n
 const typing = (t: EventTarget | null) => t instanceof HTMLInputElement && t.type !== "range";
 
 export function Main() {
-  const patchou = usePatchou();
+  const cascadio = useCascadio();
   const problem = useProblem();
   const dialog = useRef<HTMLDialogElement>(null);
-  const { settings, undo, redo } = patchou;
+  const { settings, undo, redo } = cascadio;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -41,17 +41,17 @@ export function Main() {
   if (!settings) return problem ? <Problem text={problem} /> : null;
   return (
     <div className="flex h-full flex-col">
-      <TopBar {...patchou} settings={settings} />
+      <TopBar {...cascadio} settings={settings} />
       {problem && <Problem text={problem} />}
       <ReactFlowProvider key={settings.profile}>
-        <Editor {...patchou} graph={settings.graph} enabled={settings.enabled} onCable={() => dialog.current?.showModal()} />
+        <Editor {...cascadio} graph={settings.graph} enabled={settings.enabled} onCable={() => dialog.current?.showModal()} />
       </ReactFlowProvider>
       <CableDialog ref={dialog} />
     </div>
   );
 }
 
-type EditorProps = Pick<ReturnType<typeof usePatchou>, "setGraph" | "undo" | "redo" | "savedAt">
+type EditorProps = Pick<ReturnType<typeof useCascadio>, "setGraph" | "undo" | "redo" | "savedAt">
   & { graph: Graph; enabled: boolean; onCable: () => void };
 
 function Editor({ graph, setGraph, undo, redo, savedAt, enabled, onCable }: EditorProps) {

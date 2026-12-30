@@ -500,7 +500,7 @@ fn icon(path: &str) -> Option<String> {
 }
 
 const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
-const RUN_NAME: PCWSTR = w!("Patchou");
+const RUN_NAME: PCWSTR = w!("Cascadio");
 
 pub fn starts_with_windows() -> bool {
     use windows::Win32::System::Registry::*;

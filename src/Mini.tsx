@@ -1,12 +1,12 @@
 import { Maximize2 } from "lucide-react";
-import { run, useLive, usePatchou, useProblem } from "./api";
+import { run, useLive, useCascadio, useProblem } from "./api";
 import { AppVolume } from "./blocks";
 import { addNode, linked, reaches, splitName, toggleLink } from "./graph";
 import { AppIcon, Problem } from "./parts";
 import { Logo, Power } from "./TopBar";
 
 export function Mini() {
-  const { settings, setGraph, setEnabled } = usePatchou();
+  const { settings, setGraph, setEnabled } = useCascadio();
   const problem = useProblem();
   const apps = useLive((s) => s.apps.map(({ exe, name, volume, muted }) => ({ exe, name, volume, muted })));
   const outputs = useLive((s) => s.outputs.map(({ id, name, stream }) => ({ id, name, stream })));

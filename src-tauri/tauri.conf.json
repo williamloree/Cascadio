@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Patchou",
-  "mainBinaryName": "patchou",
-  "identifier": "fr.williamloree.patchou",
+  "productName": "Cascadio",
+  "mainBinaryName": "cascadio",
+  "identifier": "fr.williamloree.cascadio",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1430",
@@ -11,8 +11,8 @@
   },
   "app": {
     "windows": [
-      { "label": "main", "create": false, "title": "Patchou", "width": 1280, "height": 800, "minWidth": 1000, "minHeight": 560, "decorations": false, "center": true, "visible": false, "theme": "Dark", "backgroundColor": "#15302f" },
-      { "label": "mini", "create": false, "url": "index.html?mini", "title": "Patchou", "width": 380, "height": 520, "visible": false, "decorations": false, "resizable": false, "skipTaskbar": true, "alwaysOnTop": true, "theme": "Dark", "backgroundColor": "#15302f" }
+      { "label": "main", "create": false, "title": "Cascadio", "width": 1280, "height": 800, "minWidth": 1000, "minHeight": 560, "decorations": false, "center": true, "visible": false, "theme": "Dark", "backgroundColor": "#15302f" },
+      { "label": "mini", "create": false, "url": "index.html?mini", "title": "Cascadio", "width": 380, "height": 520, "visible": false, "decorations": false, "resizable": false, "skipTaskbar": true, "alwaysOnTop": true, "theme": "Dark", "backgroundColor": "#15302f" }
     ],
     "security": {
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'"

@@ -1,6 +1,6 @@
 # Tâches 002
 
-- [x] T101 Nom Patchou, reprise des réglages d'Aiguillage
+- [x] T101 Nom Cascadio, reprise des réglages d'Aiguillage
 - [x] T102 Canaux séparés, effets, mélangeur par sortie
 - [x] T103 Vieilles applications copiées sans redémarrage
 - [x] T104 Volume du stream par application

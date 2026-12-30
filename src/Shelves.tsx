@@ -6,7 +6,7 @@ import { AppIcon } from "./parts";
 import type { Graph, Kind } from "./types";
 
 export type Item = { kind: Kind; key: string; name: string };
-export const DRAG = "application/x-patchou";
+export const DRAG = "application/x-cascadio";
 
 type Pick = { graph: Graph; onPick: (i: Item, placed?: string) => void };
 

@@ -1,4 +1,4 @@
-# Constitution de Patchou
+# Constitution de Cascadio
 
 ## Principes
 

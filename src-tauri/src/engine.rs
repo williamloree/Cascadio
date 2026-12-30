@@ -489,7 +489,7 @@ impl Engine {
                 continue;
             }
             let dest = if self.recording.contains(key) {
-                let name = format!("Patchou {}.wav", win::timestamp());
+                let name = format!("Cascadio {}.wav", win::timestamp());
                 Dest::File(self.shared.recordings.join(name))
             } else {
                 Dest::Device(key.clone())

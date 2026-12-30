@@ -6,4 +6,4 @@ target/
 *.log
 src-tauri/gen/schemas/
 *.key
-.patchou-signing/
+.cascadio-signing/

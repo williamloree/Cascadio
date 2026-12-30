@@ -2334,7 +2334,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "patchou"
+name = "cascadio"
 version = "0.2.0"
 dependencies = [
  "base64 0.22.1",

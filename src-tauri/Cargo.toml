@@ -1,12 +1,12 @@
 [package]
-name = "patchou"
+name = "cascadio"
 version = "0.2.0"
 description = "Choisis sur quelle sortie audio joue chaque application"
 edition = "2024"
 license = "MIT"
 
 [lib]
-name = "patchou_lib"
+name = "cascadio_lib"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

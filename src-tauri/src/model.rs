@@ -340,7 +340,7 @@ pub mod tests {
 
     #[test]
     fn a_broken_file_is_set_aside_and_an_old_one_is_upgraded() {
-        let dir = std::env::temp_dir().join(format!("patchou-model-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cascadio-model-{}", std::process::id()));
         let path = dir.join("config.json");
         let mut c = Config {
             enabled: false,

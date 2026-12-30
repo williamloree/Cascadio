@@ -122,7 +122,7 @@ function RecordBlock({ node }: { node: GraphNode }) {
   const seconds = useLive((s) => s.recording[node.id]);
   const on = seconds !== undefined;
   return (
-    <Module node={node} width="w-60" title="Enregistrement" detail="WAV, dans Musique\Patchou" icon={<Disc3 size={24} aria-hidden />}>
+    <Module node={node} width="w-60" title="Enregistrement" detail="WAV, dans Musique\Cascadio" icon={<Disc3 size={24} aria-hidden />}>
       <div className="flex gap-2">
         <button onClick={() => run("record", { id: node.id, on: !on })}
           className={`nodrag flex h-9 flex-1 items-center justify-center gap-2 rounded-md text-sm ${on ? "bg-coal text-cream" : "bg-enamel2 hover:brightness-95"}`}>

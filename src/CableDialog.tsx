@@ -18,7 +18,7 @@ export function CableDialog({ ref }: { ref: RefObject<HTMLDialogElement | null> 
           Dans OBS, ajoute une source « Capture audio (entrée) » et choisis « CABLE Output ».</p>
       ) : (
         <>
-          <p>Windows a besoin d'un pilote pour créer une sortie audio. Patchou télécharge et installe
+          <p>Windows a besoin d'un pilote pour créer une sortie audio. Cascadio télécharge et installe
             VB-CABLE, de VB-Audio Software. Windows te demandera ton accord.</p>
           <p className="text-coal2">VB-CABLE est un « donationware » : gratuit, et tu peux soutenir son auteur
             sur www.vb-cable.com. Un redémarrage peut être nécessaire.</p>

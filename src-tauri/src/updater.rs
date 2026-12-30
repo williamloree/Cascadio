@@ -8,14 +8,14 @@ use std::path::PathBuf;
 use windows::Win32::Networking::WinHttp::*;
 use windows::core::{PCWSTR, w};
 
-pub const REPO: &str = "williamloree/patchou";
+pub const REPO: &str = "williamloree/cascadio";
 pub const APP: &str = env!("CARGO_PKG_NAME");
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Minisign (ed25519) public key of the release signing key.
 /// The private key lives outside the repo; see docs/mises-a-jour.md.
 pub const PUBLIC_KEY: &str = "RWQK61aYBmOWafzBFzQA8LLOgDPwuo4wGw8vuJbaLdd3ZJk5edRE2nVL";
 
-/// Checks a minisign signature (patchou.exe.minisig) of `data` against `public_key`. The signed
+/// Checks a minisign signature (cascadio.exe.minisig) of `data` against `public_key`. The signed
 /// comment names the version: an old release, with its old flaws, cannot be served as a new one.
 fn verify(data: &[u8], signature: &str, public_key: &str, tag: &str) -> Result<(), String> {
     let pk = minisign_verify::PublicKey::from_base64(public_key)
@@ -249,14 +249,14 @@ mod tests {
 
     fn sign(sk: &minisign::SecretKey, data: &[u8]) -> String {
         let data = std::io::Cursor::new(data);
-        minisign::sign(None, sk, data, Some("patchou v9.0.0"), None)
+        minisign::sign(None, sk, data, Some("cascadio v9.0.0"), None)
             .unwrap()
             .into_string()
     }
 
     #[test]
     fn only_our_signature_for_this_version_is_accepted() {
-        let exe = b"MZ fake patchou.exe".to_vec();
+        let exe = b"MZ fake cascadio.exe".to_vec();
         let (pk, sk) = keypair();
         let sig = sign(&sk, &exe);
         assert_eq!(verify(&exe, &sig, &pk, "v9.0.0"), Ok(()));
@@ -283,18 +283,18 @@ mod tests {
         );
     }
     /// Checks a real release file against the embedded key:
-    /// PATCHOU_TAG=v0.2.0 PATCHOU_TAG=v0.2.0 PATCHOU_EXE=patchou.exe cargo test signed_file -- --ignored  (reads patchou.exe.minisig)
+    /// CASCADIO_TAG=v0.2.0 CASCADIO_EXE=cascadio.exe cargo test signed_file -- --ignored  (reads cascadio.exe.minisig)
     #[test]
     #[ignore]
     fn signed_file() {
-        let exe = std::env::var("PATCHOU_EXE").unwrap();
+        let exe = std::env::var("CASCADIO_EXE").unwrap();
         let data = std::fs::read(&exe).unwrap();
         let sig = std::fs::read_to_string(format!("{exe}.minisig")).unwrap();
         verify(
             &data,
             &sig,
             PUBLIC_KEY,
-            &std::env::var("PATCHOU_TAG").unwrap(),
+            &std::env::var("CASCADIO_TAG").unwrap(),
         )
         .unwrap();
     }

@@ -223,7 +223,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     let pause = MenuItem::with_id(app, "pause", "Pause / reprise", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?;
     let mut tray = TrayIconBuilder::with_id("main")
-        .tooltip("Patchou")
+        .tooltip("Cascadio")
         .menu(&Menu::with_items(app, &[&open, &pause, &quit])?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id().as_ref() {
@@ -287,26 +287,32 @@ fn auto_update(app: AppHandle) {
     });
 }
 
-/// Settings of version 0.1, when this app was called Aiguillage.
+/// Settings from the former names of this app: Patchou, and Aiguillage before it.
 fn import_old_settings(path: &std::path::Path) {
-    let old = path
-        .parent()
-        .and_then(|d| d.parent())
-        .map(|d| d.join("fr.williamloree.aiguillage"));
-    if let Some(old) = old
-        .map(|d| d.join("config.json"))
-        .filter(|o| o.exists() && !path.exists())
-        && let Some(dir) = path.parent()
-    {
-        let copied = std::fs::create_dir_all(dir).and_then(|()| std::fs::copy(old, path));
-        if copied.is_ok() {
-            let mut c = Config::load(path);
-            // The sound went from left to right, it now goes down, and the blocks are larger.
-            for n in &mut c.graph.nodes {
-                (n.x, n.y) = (n.y * 1.7, n.x * 1.3);
-            }
-            let _ = c.save(path);
+    let Some((dir, all)) = path.parent().and_then(|d| Some((d, d.parent()?))) else {
+        return;
+    };
+    let old = |name: &str| all.join(name).join("config.json");
+    let (patchou, aiguillage) = (
+        old("fr.williamloree.patchou"),
+        old("fr.williamloree.aiguillage"),
+    );
+    let from = if patchou.exists() {
+        &patchou
+    } else {
+        &aiguillage
+    };
+    if path.exists() || !from.exists() {
+        return;
+    }
+    let copied = std::fs::create_dir_all(dir).and_then(|()| std::fs::copy(from, path));
+    if copied.is_ok() && from == &aiguillage {
+        let mut c = Config::load(path);
+        // The sound went from left to right, it now goes down, and the blocks are larger.
+        for n in &mut c.graph.nodes {
+            (n.x, n.y) = (n.y * 1.7, n.x * 1.3);
         }
+        let _ = c.save(path);
     }
 }
 
@@ -346,7 +352,7 @@ pub fn run() {
             let shared = Arc::new(Shared {
                 config: Mutex::new(Config::load(&path)),
                 path,
-                recordings: app.path().audio_dir()?.join("Patchou"),
+                recordings: app.path().audio_dir()?.join("Cascadio"),
                 busy: Default::default(),
                 state: Default::default(),
                 identities: Default::default(),

@@ -1,11 +1,11 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { FolderOpen, Menu, Minus, Plus, Square, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { DEMO, call, run, useLive, type usePatchou } from "./api";
+import { DEMO, call, run, useLive, type useCascadio } from "./api";
 import { clock } from "./parts";
 import type { Settings } from "./types";
 
-type Props = Pick<ReturnType<typeof usePatchou>, "setEnabled" | "profile"> & { settings: Settings };
+type Props = Pick<ReturnType<typeof useCascadio>, "setEnabled" | "profile"> & { settings: Settings };
 
 export function TopBar({ settings, setEnabled, profile }: Props) {
   return (
@@ -28,7 +28,7 @@ export function Logo() {
       <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden fill="none" strokeWidth="2.6" strokeLinecap="round">
         <path d="M4 8c8 0 8 8 16 8" stroke="var(--color-left-ch)" /><path d="M4 16c8 0 8-8 16-8" stroke="var(--color-right-ch)" />
       </svg>
-      Patchou
+      Cascadio
     </h1>
   );
 }

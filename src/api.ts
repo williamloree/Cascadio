@@ -50,7 +50,7 @@ export function useProblem() {
 
 const SAVE_EVERY = 60;
 
-export function usePatchou() {
+export function useCascadio() {
   const [settings, setSettings] = useState<Settings | null>(DEMO ? demoSettings : null);
   const [past, setPast] = useState<Graph[]>([]);
   const [future, setFuture] = useState<Graph[]>([]);

@@ -10,9 +10,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use patchou_lib::engine::{self, Cmd, Shared, State};
-use patchou_lib::model::{Config, Graph, Kind, Link, Node};
-use patchou_lib::win::{self, Policy, Session};
+use cascadio_lib::engine::{self, Cmd, Shared, State};
+use cascadio_lib::model::{Config, Graph, Kind, Link, Node};
+use cascadio_lib::win::{self, Policy, Session};
 use windows::Win32::Media::Audio::eRender;
 
 /// Kills only what the test started, and gives the application its output back even on failure.
@@ -45,7 +45,7 @@ fn wait(ms: u64) {
 }
 
 fn tone() -> std::path::PathBuf {
-    let path = std::env::temp_dir().join("patchou-tone.wav");
+    let path = std::env::temp_dir().join("cascadio-tone.wav");
     let n = 48_000u32;
     let mut wav = Vec::new();
     wav.extend(b"RIFF");
@@ -199,7 +199,7 @@ impl Running {
             links: links.iter().flat_map(both).collect(),
         };
         graph.check().unwrap();
-        let dir = std::env::temp_dir().join(format!("patchou-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cascadio-{name}-{}", std::process::id()));
         let shared = Arc::new(Shared {
             config: Mutex::new(Config {
                 graph,

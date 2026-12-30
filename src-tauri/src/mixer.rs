@@ -687,7 +687,7 @@ mod tests {
 
     #[test]
     fn a_recording_is_a_valid_wav() {
-        let path = std::env::temp_dir().join(format!("patchou-{}.wav", std::process::id()));
+        let path = std::env::temp_dir().join(format!("cascadio-{}.wav", std::process::id()));
         let mut w = Wav::create(&path).unwrap();
         w.write(&[[1.0, -1.0]; 100]).unwrap();
         w.header().unwrap();
