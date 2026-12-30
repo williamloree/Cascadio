@@ -12,6 +12,7 @@
   --color-warn: #f5b82e;
 }
 
+html { color-scheme: dark; scrollbar-width: thin; scrollbar-color: var(--color-edge) transparent; }
 html, body, #root { height: 100%; }
 body { background: var(--color-ground); color: var(--color-ink); font-size: 14px; user-select: none; }
 button { cursor: pointer; }

@@ -259,7 +259,7 @@ fn the_engine_follows_the_graph_and_gives_the_output_back_on_quit() {
     });
     let (tx, rx) = channel();
     let s = shared.clone();
-    let thread = std::thread::spawn(move || engine::run(s, rx, |_| {}));
+    let thread = std::thread::spawn(move || engine::run(s, rx, || true, |_| {}));
     wait(2500);
     let state = shared.state.lock().unwrap().clone();
     let app = state

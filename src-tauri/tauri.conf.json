@@ -11,8 +11,8 @@
   },
   "app": {
     "windows": [
-      { "label": "main", "title": "Aiguillage", "width": 1180, "height": 760, "minWidth": 820, "minHeight": 560, "center": true, "visible": false, "theme": "Dark", "backgroundColor": "#15181d" },
-      { "label": "mini", "url": "index.html?mini", "title": "Aiguillage", "width": 380, "height": 520, "visible": false, "decorations": false, "resizable": false, "skipTaskbar": true, "alwaysOnTop": true, "theme": "Dark", "backgroundColor": "#15181d" }
+      { "label": "main", "create": false, "title": "Aiguillage", "width": 1180, "height": 760, "minWidth": 820, "minHeight": 560, "center": true, "visible": false, "theme": "Dark", "backgroundColor": "#15181d" },
+      { "label": "mini", "create": false, "url": "index.html?mini", "title": "Aiguillage", "width": 380, "height": 520, "visible": false, "decorations": false, "resizable": false, "skipTaskbar": true, "alwaysOnTop": true, "theme": "Dark", "backgroundColor": "#15181d" }
     ],
     "security": {
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'"

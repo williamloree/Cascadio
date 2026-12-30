@@ -100,8 +100,13 @@ pub fn exe_of(path: &str) -> String {
     path.rsplit('\\').next().unwrap_or(path).to_lowercase()
 }
 
-/// Runs until `Cmd::Quit`. `publish` returns quickly; it is called at each tick.
-pub fn run(shared: Arc<Shared>, rx: Receiver<Cmd>, publish: impl Fn(&State)) {
+/// Runs until `Cmd::Quit`. The levels are only read and published while `visible`.
+pub fn run(
+    shared: Arc<Shared>,
+    rx: Receiver<Cmd>,
+    visible: impl Fn() -> bool,
+    publish: impl Fn(&State),
+) {
     win::init_com();
     let start = || Ok::<_, windows::core::Error>((win::enumerator()?, Policy::new()?));
     let (enumerator, policy) = match start() {
@@ -150,6 +155,9 @@ pub fn run(shared: Arc<Shared>, rx: Receiver<Cmd>, publish: impl Fn(&State)) {
                 Plan::default()
             };
             e.apply(wanted);
+        }
+        if !visible() {
+            continue;
         }
         let state = e.state();
         *e.shared.state.lock().unwrap() = state.clone();

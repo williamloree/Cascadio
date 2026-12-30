@@ -223,16 +223,23 @@ pub fn run() {
             let (tx, rx) = channel();
             let (s, handle) = (shared.clone(), app.handle().clone());
             let engine = std::thread::spawn(move || {
-                engine::run(s, rx, |state| {
-                    for w in ["main", "mini"]
+                let shown = || {
+                    let all = ["main", "mini"]
                         .iter()
-                        .filter_map(|l| handle.get_webview_window(l))
-                    {
-                        if w.is_visible().unwrap_or(false) {
+                        .filter_map(|l| handle.get_webview_window(l));
+                    all.filter(|w| w.is_visible().unwrap_or(false))
+                        .collect::<Vec<_>>()
+                };
+                engine::run(
+                    s,
+                    rx,
+                    || !shown().is_empty(),
+                    |state| {
+                        for w in shown() {
                             let _ = w.emit_to(w.label(), "state", state);
                         }
-                    }
-                })
+                    },
+                )
             });
             app.manage(Ctx {
                 shared,
@@ -240,6 +247,10 @@ pub fn run() {
                 engine: Mutex::new(Some(engine)),
                 mini_hidden: AtomicU64::new(0),
             });
+            // Only now: the pages call commands that need `Ctx` as soon as they load.
+            for w in app.config().app.windows.clone() {
+                tauri::WebviewWindowBuilder::from_config(app.handle(), &w)?.build()?;
+            }
             setup_tray(app)?;
             if !minimized {
                 open_main(app.handle().clone());
