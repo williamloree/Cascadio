@@ -1,33 +1,139 @@
-# Cascadio
+<p align="center"><img src="assets/logo.svg" width="96" height="96" alt=""></p>
 
-Choisis sur quelle sortie audio joue chaque application : le navigateur sur l'enceinte, le jeu sur le casque, et ce que tu veux dans OBS. Une appli Windows, un seul fichier, libre et gratuite.
+<h1 align="center">Cascadio</h1>
 
-Version 0.2.0, Windows 10 (2004) ou 11.
+<p align="center">Choisis où joue chaque application : le navigateur sur l'enceinte, le jeu sur le casque, et ce que tu veux dans OBS. Un seul exe Windows, libre et gratuit.</p>
 
-## Ce que ça fait
+<p align="center">
+  <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-24c8db?logo=tauri&logoColor=white">
+  <img alt="Rust" src="https://img.shields.io/badge/Rust-2024-b7410e?logo=rust&logoColor=white">
+  <img alt="Plateforme" src="https://img.shields.io/badge/plateforme-Windows%2010%2F11-0078d4">
+  <a href="https://github.com/williamloree/Cascadio/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/williamloree/Cascadio?label=release"></a>
+  <a href="https://github.com/williamloree/Cascadio/actions/workflows/ci.yml"><img alt="Build" src="https://github.com/williamloree/Cascadio/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="Taille" src="https://img.shields.io/badge/exe-7%2C9%20Mo-5fa04e">
+  <img alt="Licence" src="https://img.shields.io/badge/licence-MIT-blue">
+</p>
 
-- **Relier** une application à une ou plusieurs sorties, sur une table : ce qui joue en haut, les sorties en bas, les effets à gauche. Un câble rouge pour la gauche, un bleu pour la droite.
-- **Sans retard** quand c'est direct : Windows déplace lui-même l'application, il n'y a ni copie ni doublon.
-- **Une sortie stream** pour OBS, avec le pilote VB-CABLE de VB-Audio (donationware, www.vb-cable.com). Chaque application y a son propre volume. Dans OBS : source « Capture audio (entrée) », « CABLE Output ».
-- **Dix effets** à glisser sur un câble : volume, gauche / droite, égaliseur, anti-bruit, porte de bruit, compresseur, limiteur, saturation, écho, réverbération.
-- **Enregistrer** en WAV, dans `Musique\Cascadio`.
-- **Plusieurs schémas**, annuler et rétablir, et une petite fenêtre près de l'horloge.
-- **La barre du haut** montre le retard ajouté, les coupures, la part du processeur.
-- **Tout rendre** : à l'arrêt, chaque application ouverte retrouve sa sortie et son volume d'avant.
-- **Mises à jour silencieuses et signées** : voir [docs/mises-a-jour.md](docs/mises-a-jour.md).
+<p align="center">Fait par William Loree.</p>
+
+![La table de Cascadio, avec des données d'exemple. En haut, ce qui joue : Google Chrome, Rocket League et un micro. En bas, les sorties : haut-parleurs, casque, sortie stream et enregistrement. Entre les deux, des câbles rouges et bleus passent par les effets Gauche / droite, Anti-bruit et Compresseur.](assets/screenshots/table.png)
+
+Cascadio est une table de studio où le son descend : ce qui joue en haut, les sorties en bas, les effets entre les deux. Tu tires un câble, et l'application change de sortie. Quand le lien est direct, Windows la déplace lui-même : aucun retard, aucun son en double.
+
+## Installer
+
+1. Télécharge `cascadio.exe` depuis la [dernière release](https://github.com/williamloree/Cascadio/releases/latest).
+2. Range-le où tu veux, par exemple dans `%LOCALAPPDATA%\Programs\Cascadio\`, et lance-le.
+
+Il n'y a pas d'installeur, et Cascadio se met ensuite à jour tout seul. Il faut Windows 10 (2004) ou 11, en 64 bits.
+
+L'exe n'a pas de certificat Microsoft : au premier lancement, SmartScreen peut afficher un avertissement. Pour vérifier le fichier, compare son empreinte à celle de `cascadio.exe.sha256` :
+
+```powershell
+(Get-FileHash cascadio.exe -Algorithm SHA256).Hash.ToLower()
+```
+
+## Premiers pas
+
+1. Clique sur une application en haut, puis sur une sortie en bas : les deux se posent sur la table.
+2. Tire un câble de l'une à l'autre. Le rouge est la gauche, le bleu la droite ; le premier câble amène l'autre.
+3. Mets l'interrupteur sur « En marche ».
+
+Pour envoyer du son dans OBS, clique sur « Créer la sortie stream ». Cascadio installe [VB-CABLE](https://www.vb-cable.com), le câble virtuel de VB-Audio (donationware), après ton accord. Dans OBS, ajoute une source « Capture audio (entrée) » et choisis « CABLE Output ».
+
+## Ce que tu vois
+
+| Dans la fenêtre | Signification |
+|---|---|
+| **Ce qui joue**, en haut | Les applications qui utilisent le son, et les micros. Clique ou glisse pour les poser. |
+| **Où ça sort**, en bas | Les sorties du PC, la sortie stream et l'enregistrement. |
+| **Effets**, à gauche | Un effet lâché sur un câble se place dessus. |
+| **Curseurs** | Le volume, avec le niveau de chaque canal dans la rainure. Double-clic pour revenir à la valeur de départ. |
+| **Boutons rotatifs** | Glisse vers le haut ou le bas (`Maj` pour être précis), ou clique sur la valeur pour la taper. |
+| **Volume dans le stream** | Ce qu'entendent tes spectateurs, sans changer ce que tu entends. |
+| **retard, pertes, qualité, processeur** | Le retard ajouté aux sons copiés, les petites coupures, la fréquence de travail et la part du processeur. |
+| **Onglets** | Un schéma par situation. Clique sur le nom de l'onglet ouvert pour le renommer. |
+
+| Raccourci | Effet |
+|---|---|
+| `Ctrl+Z`, `Ctrl+Y` | Annuler, rétablir |
+| `Suppr` | Retirer le bloc ou le câble choisi |
+| `Alt` + clic sur un câble | Choisir un seul canal |
+
+### Les effets
+
+| Effet | À quoi il sert |
+|---|---|
+| Volume | Monter ou baisser le son à cet endroit |
+| Gauche / droite | Placer le son dans l'espace, régler chaque côté |
+| Égaliseur | Dix bandes, de 32 Hz à 16 kHz |
+| Anti-bruit | Garder la voix, enlever ventilateur et clavier (RNNoise) |
+| Porte de bruit | Couper le micro quand tu ne parles pas |
+| Compresseur, limiteur | Rapprocher sons forts et faibles, fixer un plafond |
+| Saturation, écho, réverbération | Donner du grain ou de l'espace |
+
+### Près de l'horloge
+
+<img align="right" width="285" src="assets/screenshots/mini.png" alt="La petite fenêtre de Cascadio : pour chaque application, son volume et des boutons pour choisir ses sorties.">
+
+Fermer la fenêtre laisse Cascadio près de l'horloge. Un clic sur son icône ouvre une petite fenêtre avec chaque application, son volume et ses sorties. Le clic droit permet de mettre en pause ou de quitter.
+
+Quand tu arrêtes ou quittes Cascadio, chaque application ouverte retrouve sa sortie et son volume d'avant.
+
+<br clear="right">
 
 ## Comment ça marche
 
 | Situation | Ce que fait Cascadio | Retard ajouté |
-| --- | --- | --- |
+|---|---|---|
 | Une application, une sortie | Windows la déplace | aucun |
-| La même sur une deuxième sortie ou le stream | elle est copiée | environ 50 ms sur la copie |
-| Avec un effet, ou un seul canal | l'original est baissé de 80 dB, la version transformée est jouée | environ 50 ms |
-| Windows ne la déplace pas (vieille application) | elle est copiée, sans la relancer | environ 50 ms |
+| La même, sur une deuxième sortie ou dans le stream | Elle est copiée | environ 50 ms sur la copie |
+| Avec un effet, ou un seul canal | L'original est baissé de 80 dB, la version transformée est jouée | environ 50 ms |
+| Windows ne la déplace pas (vieille application) | Elle est copiée, sans la relancer | environ 50 ms |
 
-Le déplacement passe par une interface de Windows que Microsoft ne documente pas (celle du mélangeur de volume, qu'utilise aussi EarTrumpet). Si une version de Windows la retire, Cascadio passe tout par la copie, qui n'emploie que des fonctions documentées.
+Le déplacement passe par une interface de Windows que Microsoft ne documente pas, celle de son propre mélangeur de volume. Si elle disparaît un jour, Cascadio passe tout par la copie, qui n'emploie que des fonctions documentées.
 
-## Lancer
+| Fichier | Rôle |
+|---|---|
+| `src-tauri/src/model.rs` | Blocs, câbles, réglages et leurs limites |
+| `src-tauri/src/plan.rs` | Décide de ce qui est déplacé, copié ou baissé |
+| `src-tauri/src/dsp.rs` | Les effets |
+| `src-tauri/src/mixer.rs` | Capture, mélange, lecture et fichiers WAV |
+| `src-tauri/src/engine.rs` | Applique le plan et rend tout à l'arrêt |
+| `src-tauri/src/win.rs` | Les appels à Windows |
+| `src-tauri/src/updater.rs` | Mises à jour signées |
+| `src/` | L'interface (React, React Flow, Tailwind) |
+
+## Ce que ça coûte
+
+| | Mesure |
+|---|---|
+| Taille de l'exe | 7,9 Mo |
+| Processeur, près de l'horloge | environ 2 % d'un seul cœur |
+| Processeur, fenêtre ouverte | environ 8 % d'un seul cœur |
+| Mémoire | environ 250 Mo, presque tout pour WebView2, le moteur d'affichage de Windows |
+| Retard des sons copiés | 52 ms |
+
+Relevés le 30/12/2026 sur une seule machine sous Windows 11, sans effet actif : à titre indicatif.
+
+## Mises à jour
+
+Une minute après le lancement, puis toutes les 6 heures, Cascadio regarde la dernière release de ce dépôt. Une version plus récente est téléchargée, vérifiée (SHA-256 et signature ed25519), puis mise en place sans rien demander. Il redémarre quand aucune fenêtre n'est ouverte et qu'aucun son ne passe par lui ; sinon, elle servira au prochain lancement.
+
+Pour publier une version : augmenter `version` dans `src-tauri/Cargo.toml` et `package.json`, puis pousser sur `main`. Détails et clé de signature : [docs/mises-a-jour.md](docs/mises-a-jour.md).
+
+## Sécurité
+
+- **Lu** : le son des applications et des micros posés sur la table.
+- **Écrit** : `%APPDATA%\fr.williamloree.cascadio\config.json`, les enregistrements dans `Musique\Cascadio`, et l'exe lui-même lors d'une mise à jour.
+- **Réseau** : GitHub pour les mises à jour, et vb-audio.com seulement si tu demandes la sortie stream. Aucune télémétrie.
+- **Droits** : aucun droit administrateur, sauf pour l'installateur de VB-CABLE, dont l'empreinte est vérifiée avant.
+
+La revue complète et les risques acceptés : [docs/securite.md](docs/securite.md).
+
+## Compiler
+
+Il faut Rust stable, Node LTS, pnpm et la chaîne d'outils MSVC.
 
 ```powershell
 pnpm install
@@ -35,9 +141,7 @@ pnpm tauri dev                 # développement
 pnpm tauri build --no-bundle   # src-tauri\target\release\cascadio.exe
 ```
 
-`pnpm dev` puis http://localhost:1430 montre l'interface avec des données d'exemple.
-
-## Vérifier
+`pnpm dev`, puis http://localhost:1430, montre l'interface avec des données d'exemple.
 
 ```powershell
 pnpm lint; pnpm typecheck; pnpm test
@@ -45,15 +149,18 @@ cd src-tauri; cargo clippy --all-targets -- -D warnings; cargo test
 cargo test --test live -- --ignored --test-threads=1   # vrai matériel, deux sorties silencieuses
 ```
 
+Les spécifications, écrites avec [Spec Kit](https://github.com/github/spec-kit), sont dans `specs/`.
+
 ## Limites connues
 
-- Une application avec effet, **fermée pendant que Cascadio tourne**, garde son volume baissé dans Windows. Cascadio le lui rend dès qu'il la revoit. Avant de désinstaller Cascadio, clique sur « Arrêter » avec ces applications ouvertes.
-- Couper le son d'une application le coupe aussi dans le stream (baisser son volume à 0, non).
-- Une seule sortie stream, au nom fixé par VB-CABLE.
-- Un navigateur est une seule application pour Windows : ses onglets ne se séparent pas.
-- Pas de plugins VST ou CLAP, pas de son par le réseau.
-- Linux et macOS ne sont pas faits. `model.rs`, `plan.rs` et `dsp.rs` ne dépendent d'aucun système.
+- Une application avec effet, **fermée pendant que Cascadio tourne**, garde son volume baissé dans Windows jusqu'à ce que Cascadio la revoie. Avant de supprimer Cascadio, arrête-le avec ces applications ouvertes.
+- Quand le processeur est très chargé, un son copié peut avoir de petites coupures.
+- Couper le son d'une application le coupe aussi dans le stream. Baisser son volume à 0, non.
+- Une seule sortie stream, au nom fixé par VB-CABLE. Le trajet jusqu'à OBS n'a pas encore été testé de bout en bout.
+- Pour Windows, un navigateur est une seule application : ses onglets ne se séparent pas.
+- Pas de plugins VST ou CLAP, ni de son par le réseau.
+- Windows seulement. `model.rs`, `plan.rs` et `dsp.rs` ne dépendent d'aucun système, pour accueillir Linux et macOS un jour.
 
-Les réglages sont dans `%APPDATA%\fr.williamloree.cascadio\config.json`. Spécifications, plans et tâches : `specs/`. Sécurité : [docs/securite.md](docs/securite.md).
+## Licence
 
-Les fonctions sont inspirées de [Splitwave](https://github.com/Horuse/Splitwave) (MIT) ; l'interface et le code sont écrits de zéro. Licence MIT.
+[MIT](LICENSE). Les fonctions sont inspirées de [Splitwave](https://github.com/Horuse/Splitwave) ; l'interface et le code sont écrits de zéro.

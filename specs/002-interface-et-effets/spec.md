@@ -1,4 +1,4 @@
-# 002 : interface de Splitwave, effets et mises à jour
+# 002 : interface, effets et mises à jour
 
 **Demande (30/12/2026)** : même interface que Splitwave, plus pratique et plus belle ; un nom moins fade ; une barre du haut avec les chiffres utiles ; gauche et droite séparées ; ce qui manquait à la 0.1 ; des mises à jour invisibles ; une revue de sécurité.
 

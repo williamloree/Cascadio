@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use windows::Win32::Networking::WinHttp::*;
 use windows::core::{PCWSTR, w};
 
-pub const REPO: &str = "williamloree/cascadio";
+pub const REPO: &str = "williamloree/Cascadio";
 pub const APP: &str = env!("CARGO_PKG_NAME");
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Minisign (ed25519) public key of the release signing key.

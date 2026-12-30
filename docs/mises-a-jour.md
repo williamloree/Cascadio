@@ -1,7 +1,7 @@
 # Mises à jour
 
 ## Pour l'utilisateur
-Rien à faire. Une minute après le lancement, puis toutes les 6 heures, Cascadio regarde la dernière release de `williamloree/cascadio`. Une version plus récente est téléchargée, vérifiée, et prend la place du fichier en service. Cascadio redémarre dessus quand personne ne peut le remarquer : aucune fenêtre ouverte et aucun son qui passe par lui. Sinon, elle servira au prochain lancement.
+Rien à faire. Une minute après le lancement, puis toutes les 6 heures, Cascadio regarde la dernière release de `williamloree/Cascadio`. Une version plus récente est téléchargée, vérifiée, et prend la place du fichier en service. Cascadio redémarre dessus quand personne ne peut le remarquer : aucune fenêtre ouverte et aucun son qui passe par lui. Sinon, elle servira au prochain lancement.
 
 ## Ce qui est vérifié
 1. L'empreinte SHA-256, contre un téléchargement abîmé.
@@ -17,7 +17,7 @@ Augmenter `version` dans `src-tauri/Cargo.toml` et `package.json`, puis pousser 
 La clé privée est dans `%USERPROFILE%\.cascadio-signing\cascadio.key`, hors du dépôt (`scripts/gen-signing-key.ps1` l'a créée). À faire avant la première publication :
 
 ```powershell
-Get-Content -Raw "$env:USERPROFILE\.cascadio-signing\cascadio.key" | gh secret set CASCADIO_SIGNING_KEY --repo williamloree/cascadio
+Get-Content -Raw "$env:USERPROFILE\.cascadio-signing\cascadio.key" | gh secret set CASCADIO_SIGNING_KEY --repo williamloree/Cascadio
 ```
 
 En garder une copie dans un gestionnaire de mots de passe. Perdue, plus aucune application installée ne pourra se mettre à jour toute seule. Volée, il faut publier une version avec une nouvelle clé, signée avec l'ancienne.
