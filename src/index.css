@@ -43,6 +43,9 @@ button:disabled { cursor: default; opacity: .4; }
   .menu-item { @apply flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-enamel2; }
 }
 
+/* Scrolled with the wheel; the fade says that there is more. */
+.shelf { scrollbar-width: none; mask-image: linear-gradient(to right, black calc(100% - 40px), transparent); padding-right: 40px; }
+
 /* Modules. An effect is the dark one: it changes the sound, it neither makes it nor plays it. */
 .module { border-radius: 10px; background: var(--color-enamel); color: var(--color-coal); box-shadow: 0 3px 0 oklch(0.19 0.03 205); --soft: var(--color-coal2); --groove: oklch(0.3 0.03 205); --cap: white; }
 .module.effect { background: var(--color-desk2); color: var(--color-cream); --soft: var(--color-mute); --groove: var(--color-well); --cap: var(--color-cream); }
@@ -82,8 +85,8 @@ input.vertical::-webkit-slider-thumb {
 .cable { fill: none; stroke-linecap: round; pointer-events: none; }
 .cable.sleeve { stroke: oklch(0.19 0.03 205); stroke-width: 8; }
 .cable.core { stroke-width: 4.5; }
-.react-flow__edge.left .core { stroke: color-mix(in oklch, var(--color-left-ch) 55%, var(--color-desk)); }
-.react-flow__edge.right .core { stroke: color-mix(in oklch, var(--color-right-ch) 55%, var(--color-desk)); }
+.react-flow__edge.left .core { stroke: color-mix(in srgb, var(--color-left-ch) 60%, var(--color-desk)); }
+.react-flow__edge.right .core { stroke: color-mix(in srgb, var(--color-right-ch) 60%, var(--color-desk)); }
 .react-flow__edge.sounding.left .core { stroke: var(--color-left-ch); }
 .react-flow__edge.sounding.right .core { stroke: var(--color-right-ch); }
 .react-flow__edge.selected .sleeve { stroke: var(--color-amber); }

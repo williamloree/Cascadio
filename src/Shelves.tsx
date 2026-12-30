@@ -30,7 +30,8 @@ function Chip({ item, title, icon, graph, onPick }: Pick & { item: Item; title: 
   );
 }
 
-const SHELF = "flex h-14 shrink-0 items-center gap-2 overflow-x-auto bg-well px-3";
+const sideways = (e: React.WheelEvent) => { e.currentTarget.scrollLeft += e.deltaY; };
+const SHELF = "shelf flex h-14 shrink-0 items-center gap-2 overflow-x-auto bg-well pl-3";
 const LABEL = "w-[76px] shrink-0 text-sm text-mute";
 
 /** What plays, at the top of the desk. */
@@ -38,7 +39,7 @@ export function Sources(p: Pick) {
   const apps = useLive((s) => s.apps.map((a) => ({ exe: a.exe, name: a.name })));
   const mics = useLive((s) => s.mics.map((m) => ({ id: m.id, name: m.name })));
   return (
-    <section aria-label="Sources" className={SHELF}>
+    <section aria-label="Sources" className={SHELF} onWheel={sideways}>
       <h2 className={LABEL}>Ce qui joue</h2>
       {apps.length === 0 && <p className="text-sm text-mute">Lance une application qui joue du son, elle apparaîtra ici.</p>}
       {apps.map((a) => <Chip key={a.exe} {...p} item={{ kind: "app", key: a.exe, name: a.name }} title={a.name} icon={<AppIcon exe={a.exe} running />} />)}
@@ -51,7 +52,7 @@ export function Sources(p: Pick) {
 export function Outputs({ onCable, ...p }: Pick & { onCable: () => void }) {
   const outputs = useLive((s) => s.outputs.map((o) => ({ id: o.id, name: o.name, stream: o.stream })));
   return (
-    <section aria-label="Sorties" className={SHELF}>
+    <section aria-label="Sorties" className={SHELF} onWheel={sideways}>
       <h2 className={LABEL}>Où ça sort</h2>
       {outputs.map((o) => <Chip key={o.id} {...p} item={{ kind: "output", key: o.id, name: o.name }}
         title={o.stream ? "Sortie stream" : splitName(o.name)[0]} icon={o.stream ? <Radio size={17} /> : <Headphones size={17} />} />)}

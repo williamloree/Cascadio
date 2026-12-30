@@ -149,7 +149,7 @@ function Editor({ graph, setGraph, undo, redo, savedAt, enabled, onCable }: Edit
         <main className="relative min-w-0 flex-1 overflow-hidden rounded-l-xl" onDrop={onDrop}
           onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; }}>
           <ReactFlow<BlockNode> nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} colorMode="dark" fitView
-            fitViewOptions={{ maxZoom: 1 }} minZoom={0.3} maxZoom={1.75} deleteKeyCode={["Delete", "Backspace"]}
+            fitViewOptions={{ maxZoom: 1, padding: 0.15 }} minZoom={0.3} maxZoom={1.75} deleteKeyCode={["Delete", "Backspace"]}
             proOptions={{ hideAttribution: true }} connectionRadius={28}
             onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onNodeDragStop={savePositions}
             isValidConnection={(c) => canConnect(graph, c.source, c.target)}

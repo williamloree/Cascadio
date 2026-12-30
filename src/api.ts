@@ -65,8 +65,10 @@ export function usePatchou() {
       listen<State>("state", (e) => setLive(e.payload), { target }),
       listen<Settings>("settings", (e) => setSettings(e.payload), { target }),
     ];
-    call<Settings>("get_settings").then(setSettings, (e) => setFailure(String(e)));
-    call<State>("get_state").then(setLive, (e) => setFailure(String(e)));
+    // The state first: the blocks take their real size before the table is framed.
+    call<State>("get_state").then(setLive)
+      .then(() => call<Settings>("get_settings")).then(setSettings)
+      .catch((e) => setFailure(String(e)));
     return () => stops.forEach((s) => void s.then((stop) => stop()));
   }, []);
 
