@@ -43,8 +43,7 @@ fn windows_tool(name: &str, args: &[&str]) -> Result<(), String> {
 
 /// Returns once the installer has finished. Windows may still need a restart.
 pub fn install() -> Result<(), String> {
-    let dir =
-        TempDir(std::env::temp_dir().join(format!("aiguillage-cable-{}", std::process::id())));
+    let dir = TempDir(std::env::temp_dir().join(format!("patchou-cable-{}", std::process::id())));
     std::fs::create_dir_all(&dir.0).map_err(|e| e.to_string())?;
     let zip = dir.0.join("cable.zip");
     let (zip_s, dir_s) = (zip.display().to_string(), dir.0.display().to_string());

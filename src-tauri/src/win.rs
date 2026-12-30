@@ -2,31 +2,139 @@
 
 use std::collections::HashMap;
 use std::ffi::c_void;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
-use windows::Win32::Foundation::{CloseHandle, PROPERTYKEY};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, PROPERTYKEY};
 use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Diagnostics::ToolHelp::*;
 use windows::Win32::System::Threading::*;
 use windows::Win32::System::WinRT::{IActivationFactory, RoGetActivationFactory};
-use windows::core::{GUID, HRESULT, HSTRING, IUnknown, Interface, PWSTR, Result, w};
+use windows::core::{
+    GUID, HRESULT, HSTRING, IUnknown, Interface, PCWSTR, PWSTR, Ref, Result, implement, w,
+};
 
 pub struct Device {
     pub id: String,
     pub name: String,
     pub volume: Option<IAudioEndpointVolume>,
     pub meter: Option<IAudioMeterInformation>,
-    pub raw: IMMDevice,
+    manager: Option<IAudioSessionManager2>,
+    watch: Option<IAudioSessionNotification>,
+}
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        if let (Some(m), Some(w)) = (&self.manager, &self.watch) {
+            let _ = unsafe { m.UnregisterSessionNotification(w) };
+        }
+    }
 }
 
 pub struct Session {
     pub pid: u32,
     pub path: String,
     pub device: String,
+    pub active: bool,
     pub volume: ISimpleAudioVolume,
+    pub channels: IChannelAudioVolume,
     pub meter: IAudioMeterInformation,
+}
+
+impl Session {
+    pub fn channel_volumes(&self) -> Result<Vec<f32>> {
+        unsafe {
+            let n = self.channels.GetChannelCount()?;
+            (0..n).map(|i| self.channels.GetChannelVolume(i)).collect()
+        }
+    }
+
+    pub fn set_channel_volumes(&self, volume: impl Fn(usize) -> f32) -> Result<()> {
+        unsafe {
+            for i in 0..self.channels.GetChannelCount()? {
+                self.channels
+                    .SetChannelVolume(i, volume(i as usize), std::ptr::null())?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Raised by Windows when a device or an application session appears or changes.
+#[implement(IMMNotificationClient, IAudioSessionNotification)]
+struct Watch(Arc<AtomicBool>);
+
+impl IMMNotificationClient_Impl for Watch_Impl {
+    fn OnDeviceStateChanged(&self, _: &PCWSTR, _: DEVICE_STATE) -> Result<()> {
+        self.0.store(true, Relaxed);
+        Ok(())
+    }
+    fn OnDeviceAdded(&self, _: &PCWSTR) -> Result<()> {
+        self.0.store(true, Relaxed);
+        Ok(())
+    }
+    fn OnDeviceRemoved(&self, _: &PCWSTR) -> Result<()> {
+        self.0.store(true, Relaxed);
+        Ok(())
+    }
+    fn OnDefaultDeviceChanged(&self, _: EDataFlow, _: ERole, _: &PCWSTR) -> Result<()> {
+        self.0.store(true, Relaxed);
+        Ok(())
+    }
+    fn OnPropertyValueChanged(&self, _: &PCWSTR, _: &PROPERTYKEY) -> Result<()> {
+        Ok(())
+    }
+}
+
+impl IAudioSessionNotification_Impl for Watch_Impl {
+    fn OnSessionCreated(&self, _: Ref<IAudioSessionControl>) -> Result<()> {
+        self.0.store(true, Relaxed);
+        Ok(())
+    }
+}
+
+/// `changed` becomes true when a device comes, goes or becomes the default one.
+pub fn watch_devices(
+    e: &IMMDeviceEnumerator,
+    changed: &Arc<AtomicBool>,
+) -> Result<IMMNotificationClient> {
+    let w: IMMNotificationClient = Watch(changed.clone()).into();
+    unsafe { e.RegisterEndpointNotificationCallback(&w)? };
+    Ok(w)
+}
+
+/// Processor time used by a process since it started, in seconds.
+fn cpu_seconds(pid: u32) -> Option<f64> {
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let (mut a, mut b) = (FILETIME::default(), FILETIME::default());
+        let (mut kernel, mut user) = (FILETIME::default(), FILETIME::default());
+        let r = GetProcessTimes(h, &mut a, &mut b, &mut kernel, &mut user);
+        let _ = CloseHandle(h);
+        r.ok()?;
+        let s = |t: FILETIME| (((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64) as f64;
+        Some((s(kernel) + s(user)) / 1e7)
+    }
+}
+
+/// This program and the web view that draws its windows.
+pub fn own_cpu_seconds() -> f64 {
+    let (own, parents) = (std::process::id(), parents());
+    let mine = |mut pid: u32| {
+        (0..8).any(|_| {
+            let found = pid == own;
+            pid = parents.get(&pid).copied().unwrap_or(0);
+            found
+        })
+    };
+    parents
+        .keys()
+        .filter(|p| mine(**p))
+        .filter_map(|p| cpu_seconds(*p))
+        .sum()
 }
 
 pub fn init_com() {
@@ -50,7 +158,12 @@ fn prop(d: &IMMDevice, key: &PROPERTYKEY) -> Result<String> {
     unsafe { Ok(d.OpenPropertyStore(STGM_READ)?.GetValue(key)?.to_string()) }
 }
 
-pub fn devices(e: &IMMDeviceEnumerator, flow: EDataFlow) -> Result<Vec<Device>> {
+/// `new_session` becomes true when an application starts using one of these devices.
+pub fn devices(
+    e: &IMMDeviceEnumerator,
+    flow: EDataFlow,
+    new_session: Option<&Arc<AtomicBool>>,
+) -> Result<Vec<Device>> {
     unsafe {
         let list = e.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;
         let mut out = Vec::new();
@@ -58,12 +171,19 @@ pub fn devices(e: &IMMDeviceEnumerator, flow: EDataFlow) -> Result<Vec<Device>> 
             // A device unplugged during the scan is skipped, not fatal.
             let Ok(raw) = list.Item(i) else { continue };
             let Ok(id) = raw.GetId() else { continue };
+            let manager = new_session
+                .and_then(|_| raw.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None).ok());
+            let watch = manager.as_ref().zip(new_session).and_then(|(m, flag)| {
+                let w: IAudioSessionNotification = Watch(flag.clone()).into();
+                m.RegisterSessionNotification(&w).ok().map(|()| w)
+            });
             out.push(Device {
                 id: take(id),
                 name: prop(&raw, &PKEY_Device_FriendlyName).unwrap_or_default(),
                 volume: raw.Activate(CLSCTX_ALL, None).ok(),
                 meter: raw.Activate(CLSCTX_ALL, None).ok(),
-                raw,
+                manager,
+                watch,
             });
         }
         Ok(out)
@@ -88,13 +208,14 @@ pub fn sessions(devices: &[Device]) -> Vec<Session> {
     for d in devices {
         let _ = (|| -> Result<()> {
             unsafe {
-                let m: IAudioSessionManager2 = d.raw.Activate(CLSCTX_ALL, None)?;
+                let Some(m) = &d.manager else { return Ok(()) };
                 let list = m.GetSessionEnumerator()?;
                 for i in 0..list.GetCount()? {
                     let Ok(c) = list.GetSession(i) else { continue };
                     let c2: IAudioSessionControl2 = c.cast()?;
                     let pid = c2.GetProcessId().unwrap_or(0);
-                    if pid == 0 || pid == own || c.GetState()? == AudioSessionStateExpired {
+                    let state = c.GetState()?;
+                    if pid == 0 || pid == own || state == AudioSessionStateExpired {
                         continue;
                     }
                     let path = paths.entry(pid).or_insert_with(|| process_path(pid));
@@ -105,7 +226,9 @@ pub fn sessions(devices: &[Device]) -> Vec<Session> {
                         pid,
                         path: path.clone(),
                         device: d.id.clone(),
+                        active: state == AudioSessionStateActive,
                         volume: c.cast()?,
+                        channels: c.cast()?,
                         meter: c.cast()?,
                     });
                 }
@@ -224,6 +347,40 @@ impl Policy {
                     .strip_suffix(RENDER_SUFFIX)?
                     .to_string(),
             )
+        }
+    }
+}
+
+/// Left and right, the centre counting for both.
+pub fn levels(m: &IAudioMeterInformation) -> [f32; 2] {
+    unsafe {
+        let mut v = vec![0f32; m.GetMeteringChannelCount().unwrap_or(0) as usize];
+        if v.is_empty() || m.GetChannelsPeakValues(&mut v).is_err() {
+            return [0.0; 2];
+        }
+        let centre = v.get(2).copied().unwrap_or(0.0);
+        [
+            v[0].max(centre),
+            v.get(1).copied().unwrap_or(v[0]).max(centre),
+        ]
+    }
+}
+
+/// "2026-12-30 15h04m22", local time.
+pub fn timestamp() -> String {
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    format!(
+        "{}-{:02}-{:02} {:02}h{:02}m{:02}",
+        t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond
+    )
+}
+
+/// Returns when the process has ended, or after 15 seconds.
+pub fn wait_for_exit(pid: u32) {
+    unsafe {
+        if let Ok(h) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+            WaitForSingleObject(h, 15_000);
+            let _ = CloseHandle(h);
         }
     }
 }

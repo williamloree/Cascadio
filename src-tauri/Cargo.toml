@@ -1,12 +1,12 @@
 [package]
-name = "aiguillage"
-version = "0.1.0"
+name = "patchou"
+version = "0.2.0"
 description = "Choisis sur quelle sortie audio joue chaque application"
 edition = "2024"
 license = "MIT"
 
 [lib]
-name = "aiguillage_lib"
+name = "patchou_lib"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -20,6 +20,8 @@ serde_json = "1"
 sha2 = "0.11"
 base64 = "0.22"
 png = "0.18"
+nnnoiseless = { version = "0.5", default-features = false }
+minisign-verify = "=0.3.2"
 windows-core = "0.62"
 windows = { version = "0.62", features = [
   "Win32_Foundation",
@@ -28,12 +30,15 @@ windows = { version = "0.62", features = [
   "Win32_Graphics_Gdi",
   "Win32_Media_Audio",
   "Win32_Media_Audio_Endpoints",
+  "Win32_Media_KernelStreaming",
+  "Win32_Networking_WinHttp",
   "Win32_Security",
   "Win32_Storage_FileSystem",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_Registry",
+  "Win32_System_SystemInformation",
   "Win32_System_Threading",
   "Win32_System_Variant",
   "Win32_System_WinRT",
@@ -41,6 +46,9 @@ windows = { version = "0.62", features = [
   "Win32_UI_Shell_PropertiesSystem",
   "Win32_UI_WindowsAndMessaging",
 ] }
+
+[dev-dependencies]
+minisign = "0.9"
 
 [profile.release]
 lto = true

@@ -1,4 +1,4 @@
-# Aiguillage
+# Patchou
 
 Choisis sur quelle sortie audio joue chaque application : le navigateur sur l'enceinte, le jeu sur le casque, et ce que tu veux dans OBS.
 
@@ -16,7 +16,7 @@ Version 0.1.0, Windows 10 (2004) ou 11. Nom provisoire.
 ```powershell
 pnpm install
 pnpm tauri dev                 # développement
-pnpm tauri build --no-bundle   # src-tauri\target\release\aiguillage.exe
+pnpm tauri build --no-bundle   # src-tauri\target\release\patchou.exe
 ```
 
 `pnpm dev` puis http://localhost:1430 montre l'interface avec des données d'exemple.
@@ -33,10 +33,10 @@ cargo test --test live -- --ignored --test-threads=1   # vrai matériel, deux so
 
 - Le volume d'une application change aussi son volume dans le stream.
 - Une seule sortie stream, au nom fixé par VB-CABLE.
-- Certaines applications anciennes ne changent de sortie qu'après un redémarrage : Aiguillage le signale.
+- Certaines applications anciennes ne changent de sortie qu'après un redémarrage : Patchou le signale.
 - Un navigateur est une seule application pour Windows : ses onglets ne se séparent pas.
 - Linux et macOS ne sont pas encore faits.
 
-Les réglages sont dans `%APPDATA%\fr.williamloree.aiguillage\config.json`. Spécification, plan et tâches : `specs/`.
+Les réglages sont dans `%APPDATA%\fr.williamloree.patchou\config.json`. Spécification, plan et tâches : `specs/`.
 
 Fonctions inspirées de [Splitwave](https://github.com/Horuse/Splitwave) ; le code est écrit de zéro. Licence MIT.

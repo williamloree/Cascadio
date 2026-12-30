@@ -1,15 +1,17 @@
-pub mod bridge;
 pub mod cable;
+pub mod dsp;
 pub mod engine;
+pub mod mixer;
 pub mod model;
 pub mod plan;
+mod updater;
 pub mod win;
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem};
@@ -26,6 +28,8 @@ struct Ctx {
     engine: Mutex<Option<JoinHandle<()>>>,
     /// When the small window last hid itself, in ms.
     mini_hidden: AtomicU64,
+    /// Restarting on a new version: the apps keep their outputs meanwhile.
+    updating: AtomicBool,
 }
 
 type Ctxt<'a> = tauri::State<'a, Ctx>;
@@ -41,17 +45,34 @@ impl Ctx {
 struct Settings {
     graph: Graph,
     enabled: bool,
+    profile: String,
+    /// The other setups.
+    profiles: Vec<String>,
+    version: &'static str,
 }
 
-fn update(app: &AppHandle, ctx: &Ctx, change: impl FnOnce(&mut Config)) -> Result<(), String> {
-    let settings = {
-        let mut c = ctx.shared.config.lock().unwrap();
-        change(&mut c);
-        c.save(&ctx.shared.path)?;
-        Settings {
+impl From<&Config> for Settings {
+    fn from(c: &Config) -> Self {
+        Self {
             graph: c.graph.clone(),
             enabled: c.enabled,
+            profile: c.profile.clone(),
+            profiles: c.profiles.keys().cloned().collect(),
+            version: updater::VERSION,
         }
+    }
+}
+
+fn update(
+    app: &AppHandle,
+    ctx: &Ctx,
+    change: impl FnOnce(&mut Config) -> Result<(), String>,
+) -> Result<(), String> {
+    let settings = {
+        let mut c = ctx.shared.config.lock().unwrap();
+        change(&mut c)?;
+        c.save(&ctx.shared.path)?;
+        Settings::from(&*c)
     };
     ctx.send(Cmd::Apply);
     app.emit("settings", settings).map_err(|e| e.to_string())
@@ -59,11 +80,7 @@ fn update(app: &AppHandle, ctx: &Ctx, change: impl FnOnce(&mut Config)) -> Resul
 
 #[tauri::command]
 fn get_settings(ctx: Ctxt) -> Settings {
-    let c = ctx.shared.config.lock().unwrap();
-    Settings {
-        graph: c.graph.clone(),
-        enabled: c.enabled,
-    }
+    Settings::from(&*ctx.shared.config.lock().unwrap())
 }
 
 #[tauri::command]
@@ -74,12 +91,52 @@ fn get_state(ctx: Ctxt) -> State {
 #[tauri::command]
 fn save_graph(app: AppHandle, ctx: Ctxt, graph: Graph) -> Result<(), String> {
     graph.check()?;
-    update(&app, &ctx, |c| c.graph = graph)
+    update(&app, &ctx, |c| {
+        c.graph = graph;
+        Ok(())
+    })
+}
+
+#[tauri::command]
+fn open_profile(app: AppHandle, ctx: Ctxt, name: String) -> Result<(), String> {
+    update(&app, &ctx, |c| c.open_profile(&name))
+}
+
+#[tauri::command]
+fn rename_profile(app: AppHandle, ctx: Ctxt, name: String) -> Result<(), String> {
+    update(&app, &ctx, |c| c.rename_profile(&name))
+}
+
+#[tauri::command]
+fn delete_profile(app: AppHandle, ctx: Ctxt, name: String) -> Result<(), String> {
+    update(&app, &ctx, |c| {
+        c.profiles.remove(&name);
+        Ok(())
+    })
+}
+
+#[tauri::command]
+fn record(ctx: Ctxt, id: String, on: bool) {
+    ctx.send(Cmd::Record { id, on });
+}
+
+#[tauri::command]
+fn open_recordings(ctx: Ctxt) -> Result<(), String> {
+    let dir = &ctx.shared.recordings;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let root = std::env::var("SystemRoot").unwrap_or(r"C:\Windows".into());
+    let open = std::process::Command::new(format!(r"{root}\explorer.exe"))
+        .arg(dir)
+        .spawn();
+    open.map(drop).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 fn set_enabled(app: AppHandle, ctx: Ctxt, enabled: bool) -> Result<(), String> {
-    update(&app, &ctx, |c| c.enabled = enabled)
+    update(&app, &ctx, |c| {
+        c.enabled = enabled;
+        Ok(())
+    })
 }
 
 #[tauri::command]
@@ -158,13 +215,16 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     let pause = MenuItem::with_id(app, "pause", "Pause / reprise", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?;
     let mut tray = TrayIconBuilder::with_id("main")
-        .tooltip("Aiguillage")
+        .tooltip("Patchou")
         .menu(&Menu::with_items(app, &[&open, &pause, &quit])?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id().as_ref() {
             "open" => open_main(app.clone()),
             "pause" => {
-                if let Err(e) = update(app, &app.state::<Ctx>(), |c| c.enabled = !c.enabled) {
+                if let Err(e) = update(app, &app.state::<Ctx>(), |c| {
+                    c.enabled = !c.enabled;
+                    Ok(())
+                }) {
                     eprintln!("pause: {e}");
                 }
             }
@@ -189,7 +249,58 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+fn any_window(app: &AppHandle) -> bool {
+    let shown = |w: &tauri::WebviewWindow| w.is_visible().unwrap_or(false);
+    app.webview_windows().values().any(shown)
+}
+
+/// Installs a new version without a word, and restarts on it once nobody can notice: no window
+/// open and no sound going through us. Otherwise it is used at the next launch.
+fn auto_update(app: AppHandle) {
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(60));
+        loop {
+            match updater::check_and_install() {
+                Ok(updater::Outcome::Installed(tag)) => {
+                    eprintln!("update: {tag} installed");
+                    break;
+                }
+                Ok(updater::Outcome::UpToDate) => {}
+                Err(e) => eprintln!("update: {e}"),
+            }
+            std::thread::sleep(Duration::from_secs(6 * 3600));
+        }
+        let ctx = app.state::<Ctx>();
+        while any_window(&app) || ctx.shared.busy.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_secs(10));
+        }
+        ctx.updating.store(true, Ordering::Relaxed);
+        app.exit(0);
+    });
+}
+
+/// Settings of version 0.1, when this app was called Aiguillage.
+fn import_old_settings(path: &std::path::Path) {
+    let old = path
+        .parent()
+        .and_then(|d| d.parent())
+        .map(|d| d.join("fr.williamloree.aiguillage"));
+    if let Some(old) = old
+        .map(|d| d.join("config.json"))
+        .filter(|o| o.exists() && !path.exists())
+        && let Some(dir) = path.parent()
+    {
+        let _ = std::fs::create_dir_all(dir).and_then(|()| std::fs::copy(old, path));
+    }
+}
+
 pub fn run() {
+    let mut args = std::env::args();
+    if args.any(|a| a == "--after")
+        && let Some(pid) = args.next().and_then(|p| p.parse().ok())
+    {
+        win::wait_for_exit(pid);
+    }
     let minimized = std::env::args().any(|a| a == "--minimized");
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -210,13 +321,21 @@ pub fn run() {
             install_cable,
             get_autostart,
             set_autostart,
-            open_main
+            open_main,
+            open_profile,
+            rename_profile,
+            delete_profile,
+            record,
+            open_recordings
         ])
         .setup(move |app| {
             let path = app.path().app_config_dir()?.join("config.json");
+            import_old_settings(&path);
             let shared = Arc::new(Shared {
                 config: Mutex::new(Config::load(&path)),
                 path,
+                recordings: app.path().audio_dir()?.join("Patchou"),
+                busy: Default::default(),
                 state: Default::default(),
                 identities: Default::default(),
             });
@@ -246,12 +365,18 @@ pub fn run() {
                 tx: Mutex::new(tx),
                 engine: Mutex::new(Some(engine)),
                 mini_hidden: AtomicU64::new(0),
+                updating: AtomicBool::new(false),
             });
             // Only now: the pages call commands that need `Ctx` as soon as they load.
             for w in app.config().app.windows.clone() {
                 tauri::WebviewWindowBuilder::from_config(app.handle(), &w)?.build()?;
             }
             setup_tray(app)?;
+            // A development build must not be replaced by a release.
+            if !cfg!(debug_assertions) {
+                updater::cleanup();
+                auto_update(app.handle().clone());
+            }
             if !minimized {
                 open_main(app.handle().clone());
             }
@@ -275,10 +400,20 @@ pub fn run() {
         .run(|app, e| {
             if let RunEvent::Exit = e {
                 let ctx = app.state::<Ctx>();
-                ctx.send(Cmd::Quit);
+                let updating = ctx.updating.load(Ordering::Relaxed);
+                ctx.send(Cmd::Quit { restore: !updating });
                 // Wait: this is where every app gets its previous output back.
                 if let Some(t) = ctx.engine.lock().unwrap().take() {
                     let _ = t.join();
+                }
+                if updating && let Ok(exe) = std::env::current_exe() {
+                    let own = std::process::id().to_string();
+                    let next = std::process::Command::new(exe)
+                        .args(["--minimized", "--after", &own])
+                        .spawn();
+                    if let Err(e) = next {
+                        eprintln!("restart: {e}");
+                    }
                 }
             }
         });

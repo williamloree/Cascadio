@@ -1,11 +1,11 @@
 import { Maximize2, Pause, Play } from "lucide-react";
-import { useAiguillage } from "./api";
+import { usePatchou } from "./api";
 import { addNode, lineColor, linked, nodeId, splitName, toggleLink } from "./graph";
 import { AppIcon, Meter, Problem, Volume } from "./parts";
 import type { AppState, OutputState } from "./types";
 
 export function Mini() {
-  const { state, settings, setGraph, setEnabled, run, error } = useAiguillage();
+  const { state, settings, setGraph, setEnabled, run, error } = usePatchou();
   if (!settings) return null;
   const { graph, enabled } = settings;
   // Outputs are added first, all at once, so that each keeps the same color here and on the map.
@@ -17,7 +17,7 @@ export function Mini() {
   return (
     <div className="flex h-full flex-col border border-edge bg-panel">
       <header className="flex items-center gap-1 border-b border-edge px-3 py-2">
-        <h1 className="flex-1 text-base font-semibold">Aiguillage</h1>
+        <h1 className="flex-1 text-base font-semibold">Patchou</h1>
         <button onClick={() => setEnabled(!enabled)}
           className="flex items-center gap-1.5 rounded px-2 py-1 hover:bg-raised">
           {enabled ? <Pause size={16} /> : <Play size={16} />}{enabled ? "Pause" : "Reprendre"}

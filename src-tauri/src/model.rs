@@ -1,6 +1,6 @@
 //! The routing graph and the settings file. No operating system code here.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -17,31 +17,126 @@ pub enum Kind {
     App,
     Mic,
     Output,
+    Record,
+    Gain,
+    Balance,
+    Eq,
+    Compressor,
+    Limiter,
+    Gate,
+    Denoise,
+    Saturator,
+    Delay,
+    Reverb,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Name, minimum, maximum, default. Same table as `src/effects.ts`.
+pub type Param = (&'static str, f32, f32, f32);
+
+impl Kind {
+    pub fn is_source(self) -> bool {
+        matches!(self, Kind::App | Kind::Mic)
+    }
+
+    pub fn is_sink(self) -> bool {
+        matches!(self, Kind::Output | Kind::Record)
+    }
+
+    pub fn params(self) -> &'static [Param] {
+        match self {
+            Kind::App => &[("stream", 0.0, 2.0, 1.0)],
+            Kind::Mic => &[("volume", 0.0, 2.0, 1.0)],
+            Kind::Output | Kind::Record | Kind::Denoise => &[],
+            Kind::Gain => &[("level", -60.0, 24.0, 0.0)],
+            Kind::Balance => &[
+                ("position", -100.0, 100.0, 0.0),
+                ("left", -24.0, 24.0, 0.0),
+                ("right", -24.0, 24.0, 0.0),
+            ],
+            Kind::Eq => &[
+                ("32", -12.0, 12.0, 0.0),
+                ("64", -12.0, 12.0, 0.0),
+                ("125", -12.0, 12.0, 0.0),
+                ("250", -12.0, 12.0, 0.0),
+                ("500", -12.0, 12.0, 0.0),
+                ("1000", -12.0, 12.0, 0.0),
+                ("2000", -12.0, 12.0, 0.0),
+                ("4000", -12.0, 12.0, 0.0),
+                ("8000", -12.0, 12.0, 0.0),
+                ("16000", -12.0, 12.0, 0.0),
+            ],
+            Kind::Compressor => &[
+                ("threshold", -60.0, 0.0, -18.0),
+                ("ratio", 1.0, 20.0, 4.0),
+                ("attack", 0.1, 200.0, 10.0),
+                ("release", 10.0, 1000.0, 100.0),
+                ("makeup", 0.0, 24.0, 0.0),
+            ],
+            Kind::Limiter => &[
+                ("ceiling", -24.0, 0.0, -1.0),
+                ("release", 10.0, 1000.0, 100.0),
+            ],
+            Kind::Gate => &[
+                ("threshold", -80.0, 0.0, -50.0),
+                ("hold", 0.0, 500.0, 100.0),
+                ("release", 10.0, 1000.0, 150.0),
+            ],
+            Kind::Saturator => &[("drive", 0.0, 24.0, 6.0), ("mix", 0.0, 100.0, 100.0)],
+            Kind::Delay => &[
+                ("time", 1.0, 1000.0, 250.0),
+                ("feedback", 0.0, 90.0, 30.0),
+                ("mix", 0.0, 100.0, 30.0),
+            ],
+            Kind::Reverb => &[
+                ("size", 0.0, 100.0, 50.0),
+                ("damping", 0.0, 100.0, 50.0),
+                ("mix", 0.0, 100.0, 25.0),
+            ],
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Node {
     pub id: String,
     pub kind: Kind,
-    /// Lowercase executable name for an app, Windows device id otherwise.
+    /// Lowercase executable name for an app, Windows device id for a device, else empty.
     pub key: String,
     /// Shown while the app is closed or the device unplugged.
     pub name: String,
     pub x: f64,
     pub y: f64,
-    /// Only used by microphones: apps and outputs use their own Windows volume.
-    #[serde(default = "one")]
-    pub gain: f32,
+    /// Only what differs from the default.
+    #[serde(default)]
+    pub params: BTreeMap<String, f32>,
+    /// Effect left out of the chain.
+    #[serde(default)]
+    pub off: bool,
 }
 
-fn one() -> f32 {
-    1.0
+impl Node {
+    pub fn param(&self, name: &str) -> f32 {
+        let default = || self.kind.params().iter().find(|p| p.0 == name).map(|p| p.3);
+        let set = self.params.get(name).copied();
+        set.or_else(default).unwrap_or(0.0)
+    }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// A cable carries one channel: 0 is left, 1 is right.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Link {
     pub from: String,
     pub to: String,
+    #[serde(default = "both")]
+    pub out: u8,
+    #[serde(default = "both")]
+    pub into: u8,
+}
+
+/// Links written by version 0.1 had no channel: `Config::load` splits them.
+const BOTH: u8 = 255;
+fn both() -> u8 {
+    BOTH
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -51,25 +146,81 @@ pub struct Graph {
 }
 
 impl Graph {
-    pub fn check(&self) -> Result<(), String> {
-        let mut ids = HashSet::new();
-        for n in &self.nodes {
-            if !ids.insert(&n.id) {
-                return Err(format!("bloc en double : {}", n.id));
-            }
-            if !(0.0..=2.0).contains(&n.gain) {
-                return Err(format!("gain hors limites : {}", n.gain));
+    pub fn node(&self, id: &str) -> Option<&Node> {
+        self.nodes.iter().find(|n| n.id == id)
+    }
+
+    fn upgrade(&mut self) {
+        let old = std::mem::take(&mut self.links);
+        for l in old {
+            if l.out == BOTH && l.into == BOTH {
+                self.links.extend((0..2).map(|c| Link {
+                    out: c,
+                    into: c,
+                    ..l.clone()
+                }));
+            } else {
+                self.links.push(l);
             }
         }
-        let kind = |id: &str| self.nodes.iter().find(|n| n.id == id).map(|n| n.kind);
-        for l in &self.links {
-            if matches!(kind(&l.from), None | Some(Kind::Output))
-                || kind(&l.to) != Some(Kind::Output)
+    }
+
+    /// Everything the interface or the file can send is checked here.
+    pub fn check(&self) -> Result<(), String> {
+        if self.nodes.len() > 200 || self.links.len() > 2000 {
+            return Err("schéma trop grand".into());
+        }
+        let mut kinds = HashMap::new();
+        for n in &self.nodes {
+            if n.id.is_empty() || n.id.len() > 400 || n.key.len() > 400 || n.name.len() > 400 {
+                return Err("bloc invalide".into());
+            }
+            if !(n.x.is_finite() && n.y.is_finite()) {
+                return Err(format!("position invalide : {}", n.id));
+            }
+            let same = |o: &&Node| o.kind == n.kind && o.key == n.key;
+            let device = n.kind.is_source() || n.kind == Kind::Output;
+            if kinds.insert(n.id.as_str(), n.kind).is_some()
+                || device && self.nodes.iter().filter(same).count() > 1
             {
+                return Err(format!("bloc en double : {}", n.id));
+            }
+            for (name, v) in &n.params {
+                let spec = n.kind.params().iter().find(|p| p.0 == name);
+                if !spec.is_some_and(|p| (p.1..=p.2).contains(v)) {
+                    return Err(format!("réglage hors limites : {name} = {v}"));
+                }
+            }
+        }
+        for l in &self.links {
+            let ends = (kinds.get(l.from.as_str()), kinds.get(l.to.as_str()));
+            let ok = matches!(ends, (Some(a), Some(b)) if !a.is_sink() && !b.is_source());
+            if !ok || l.out > 1 || l.into > 1 {
                 return Err(format!("lien invalide : {} -> {}", l.from, l.to));
             }
         }
+        if self.has_loop() {
+            return Err("ce lien ferait une boucle".into());
+        }
         Ok(())
+    }
+
+    fn has_loop(&self) -> bool {
+        // Remove the blocks nothing enters, again and again: what is left is a loop.
+        let mut left: HashSet<&str> = self.nodes.iter().map(|n| n.id.as_str()).collect();
+        loop {
+            let fed: HashSet<&str> = self
+                .links
+                .iter()
+                .filter(|l| left.contains(l.from.as_str()))
+                .map(|l| l.to.as_str())
+                .collect();
+            let next: HashSet<&str> = left.intersection(&fed).copied().collect();
+            if next.len() == left.len() {
+                return !left.is_empty();
+            }
+            left = next;
+        }
     }
 }
 
@@ -78,8 +229,13 @@ impl Graph {
 pub struct Config {
     pub graph: Graph,
     pub enabled: bool,
+    /// Name of the setup in `graph`; the others wait in `profiles`.
+    pub profile: String,
+    pub profiles: BTreeMap<String, Graph>,
     /// Output each moved app had before us (`None`: Windows default), until it is given back.
     pub previous: BTreeMap<String, Option<String>>,
+    /// Channel volumes of each app we made silent, until they are given back.
+    pub silenced: BTreeMap<String, Vec<f32>>,
 }
 
 impl Default for Config {
@@ -87,7 +243,10 @@ impl Default for Config {
         Self {
             graph: Graph::default(),
             enabled: true,
+            profile: "Principal".into(),
+            profiles: BTreeMap::new(),
             previous: BTreeMap::new(),
+            silenced: BTreeMap::new(),
         }
     }
 }
@@ -99,7 +258,13 @@ impl Config {
         };
         let parsed = serde_json::from_str::<Self>(&text)
             .map_err(|e| e.to_string())
-            .and_then(|c| c.graph.check().map(|()| c));
+            .and_then(|mut c| {
+                for g in std::iter::once(&mut c.graph).chain(c.profiles.values_mut()) {
+                    g.upgrade();
+                    g.check()?;
+                }
+                Ok(c)
+            });
         parsed.unwrap_or_else(|e| {
             eprintln!("config.json is invalid, set aside: {e}");
             let _ = std::fs::rename(path, path.with_extension("json.invalide"));
@@ -115,15 +280,67 @@ impl Config {
             .and_then(|()| std::fs::rename(&tmp, path))
             .map_err(|e| format!("réglages non enregistrés : {e}"))
     }
+
+    /// Opens another setup, or a new empty one, and keeps the current one.
+    pub fn open_profile(&mut self, name: &str) -> Result<(), String> {
+        let name = profile_name(name)?;
+        if name != self.profile {
+            let next = self.profiles.remove(&name).unwrap_or_default();
+            let old = std::mem::replace(&mut self.graph, next);
+            self.profiles
+                .insert(std::mem::replace(&mut self.profile, name), old);
+        }
+        Ok(())
+    }
+
+    pub fn rename_profile(&mut self, name: &str) -> Result<(), String> {
+        let name = profile_name(name)?;
+        if self.profiles.contains_key(&name) {
+            return Err(format!("« {name} » existe déjà"));
+        }
+        self.profile = name;
+        Ok(())
+    }
+}
+
+fn profile_name(name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 40 {
+        return Err("Un nom de 1 à 40 caractères.".into());
+    }
+    Ok(name.into())
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
+    pub fn node(id: &str, kind: Kind) -> Node {
+        Node {
+            id: id.into(),
+            kind,
+            key: id.into(),
+            name: id.into(),
+            x: 0.0,
+            y: 0.0,
+            params: BTreeMap::new(),
+            off: false,
+        }
+    }
+
+    /// Both channels, straight.
+    pub fn stereo(from: &str, to: &str) -> [Link; 2] {
+        [0, 1].map(|c| Link {
+            from: from.into(),
+            to: to.into(),
+            out: c,
+            into: c,
+        })
+    }
+
     #[test]
-    fn a_broken_file_is_set_aside_and_a_good_one_survives() {
-        let dir = std::env::temp_dir().join(format!("aiguillage-model-{}", std::process::id()));
+    fn a_broken_file_is_set_aside_and_an_old_one_is_upgraded() {
+        let dir = std::env::temp_dir().join(format!("patchou-model-{}", std::process::id()));
         let path = dir.join("config.json");
         let mut c = Config {
             enabled: false,
@@ -134,32 +351,62 @@ mod tests {
         let back = Config::load(&path);
         assert!(!back.enabled && back.previous.contains_key("chrome.exe"));
 
+        let v1 = r#"{"graph":{"nodes":[
+            {"id":"a","kind":"app","key":"a.exe","name":"A","x":0,"y":0,"gain":1},
+            {"id":"o","kind":"output","key":"o","name":"O","x":0,"y":0,"gain":1}],
+            "links":[{"from":"a","to":"o"}]},"enabled":true,"previous":{}}"#;
+        std::fs::write(&path, v1).unwrap();
+        assert_eq!(Config::load(&path).graph.links, stereo("a", "o"));
+
         std::fs::write(&path, "{oops").unwrap();
-        assert!(Config::load(&path).enabled);
+        assert!(Config::load(&path).graph.nodes.is_empty());
         assert!(dir.join("config.json.invalide").exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
-    fn links_must_go_from_a_source_to_an_output() {
-        let node = |id: &str, kind| Node {
-            id: id.into(),
-            kind,
-            key: id.into(),
-            name: id.into(),
-            x: 0.0,
-            y: 0.0,
-            gain: 1.0,
+    fn bad_links_loops_and_settings_are_refused() {
+        let graph = |links: &[(&str, &str)]| Graph {
+            nodes: vec![
+                node("a", Kind::App),
+                node("g", Kind::Gain),
+                node("h", Kind::Eq),
+                node("o", Kind::Output),
+            ],
+            links: links.iter().flat_map(|(f, t)| stereo(f, t)).collect(),
         };
-        let graph = |from: &str, to: &str| Graph {
-            nodes: vec![node("a", Kind::App), node("o", Kind::Output)],
-            links: vec![Link {
-                from: from.into(),
-                to: to.into(),
-            }],
-        };
-        assert!(graph("a", "o").check().is_ok());
-        assert!(graph("o", "a").check().is_err());
-        assert!(graph("a", "gone").check().is_err());
+        assert!(
+            graph(&[("a", "g"), ("g", "h"), ("h", "o"), ("a", "o")])
+                .check()
+                .is_ok()
+        );
+        for bad in [
+            ("o", "a"),
+            ("g", "a"),
+            ("o", "g"),
+            ("a", "gone"),
+            ("g", "g"),
+        ] {
+            assert!(graph(&[bad]).check().is_err(), "{bad:?}");
+        }
+        assert!(graph(&[("g", "h"), ("h", "g")]).check().is_err());
+        for (name, v) in [("level", 99.0), ("level", f32::NAN), ("unknown", 0.0)] {
+            let mut g = graph(&[]);
+            g.nodes[1].params.insert(name.into(), v);
+            assert!(g.check().is_err());
+        }
+    }
+
+    #[test]
+    fn changing_setup_keeps_the_other_one() {
+        let mut c = Config::default();
+        c.graph.nodes.push(node("a", Kind::App));
+        c.open_profile("Stream").unwrap();
+        assert!(c.graph.nodes.is_empty() && c.rename_profile("Principal").is_err());
+        c.rename_profile("Direct").unwrap();
+        c.open_profile("Principal").unwrap();
+        assert_eq!(c.graph.nodes.len(), 1);
+        assert_eq!(c.profiles.keys().collect::<Vec<_>>(), ["Direct"]);
+        assert!(c.open_profile("  ").is_err());
     }
 }

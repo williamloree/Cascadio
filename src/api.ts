@@ -12,7 +12,7 @@ export const call = <T = void>(cmd: string, args?: Record<string, unknown>): Pro
 
 const EMPTY: State = { apps: [], outputs: [], mics: [], error: null };
 
-export function useAiguillage() {
+export function usePatchou() {
   const [state, setState] = useState<State>(DEMO ? demoState : EMPTY);
   const [settings, setSettings] = useState<Settings | null>(DEMO ? demoSettings : null);
   const [failure, setFailure] = useState<string | null>(null);

@@ -4,7 +4,7 @@ import {
 } from "@xyflow/react";
 import { Pause, Play, Plus, Radio } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { call, useAiguillage } from "./api";
+import { call, usePatchou } from "./api";
 import { Block, type BlockNode } from "./blocks";
 import { CableDialog } from "./CableDialog";
 import { addNode, lineColor, linked, nodeId, removeNodes, splitName, toggleLink } from "./graph";
@@ -16,7 +16,7 @@ type View = Record<string, { x: number; y: number; selected?: boolean; width?: n
 type Item = { key: string; name: string };
 
 export function Main() {
-  const { state, settings, setGraph, setEnabled, run, error } = useAiguillage();
+  const { state, settings, setGraph, setEnabled, run, error } = usePatchou();
   // What React Flow handles live (dragging, selection, sizes); positions are saved on drop.
   const [view, setView] = useState<View>({});
   const [selected, setSelected] = useState<string[]>([]);
@@ -94,7 +94,7 @@ export function Main() {
   return (
     <div className="flex h-full">
       <aside className="flex w-64 shrink-0 flex-col overflow-y-auto bg-panel p-4">
-        <h1 className="mb-4 text-xl font-semibold">Aiguillage</h1>
+        <h1 className="mb-4 text-xl font-semibold">Patchou</h1>
         <button onClick={() => setEnabled(!enabled)}
           className={`mb-5 flex items-center justify-center gap-2 rounded-lg px-3 py-2 font-medium ${enabled ? "bg-raised hover:bg-edge" : "bg-warn text-ground"}`}>
           {enabled ? <Pause size={16} /> : <Play size={16} />}

@@ -1,4 +1,4 @@
-# Constitution d'Aiguillage
+# Constitution d'Patchou
 
 ## Principes
 
