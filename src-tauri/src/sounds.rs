@@ -114,13 +114,23 @@ fn clean_name(raw: &str) -> String {
     kept.take(60).collect::<String>().trim().into()
 }
 
-/// Downloads a search result; it is only kept if it can be played.
-pub fn download(path: &str, dir: &Path) -> Result<String, String> {
+fn fetch(path: &str) -> Result<Vec<u8>, String> {
     if !path_ok(path) {
         return Err("ce son n'est pas sur Myinstants".into());
     }
-    let data =
-        get(&format!("{SITE}{path}"), MAX_FILE).map_err(|e| format!("son non téléchargé : {e}"))?;
+    get(&format!("{SITE}{path}"), MAX_FILE).map_err(|e| format!("son non téléchargé : {e}"))
+}
+
+/// Plays a search result without keeping it.
+pub fn try_out(path: &str) -> Result<(), String> {
+    let frames = decode(fetch(path)?)?;
+    BOARD.lock().unwrap().play(frames);
+    Ok(())
+}
+
+/// Downloads a search result; it is only kept if it can be played.
+pub fn download(path: &str, dir: &Path) -> Result<String, String> {
+    let data = fetch(path)?;
     decode(data.clone())?;
     let file = file_of(path);
     std::fs::create_dir_all(dir)
@@ -383,6 +393,9 @@ mod tests {
         assert!(search("").unwrap().len() > 10);
         assert!(search("zzqxjkvwpzzqxjk").unwrap().is_empty());
         let found = search("applause").unwrap();
+        try_out(&found[0].path).unwrap();
+        assert_eq!(BOARD.lock().unwrap().plays.len(), 1);
+        assert!(try_out("/media/sounds/../x").is_err());
         let dir = std::env::temp_dir().join(format!("cascadio-sounds-{}", std::process::id()));
         let file = download(&found[0].path, &dir).unwrap();
         let frames = decode(std::fs::read(file_path(&dir, &file)).unwrap()).unwrap();

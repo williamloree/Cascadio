@@ -163,6 +163,11 @@ fn search_sounds(query: String) -> Result<Vec<sounds::Found>, String> {
 }
 
 #[tauri::command(async)]
+fn try_sound(path: String) -> Result<(), String> {
+    sounds::try_out(&path)
+}
+
+#[tauri::command(async)]
 fn add_sound(app: AppHandle, ctx: Ctxt, name: String, path: String) -> Result<(), String> {
     let file = sounds::download(&path, &ctx.sounds_dir())?;
     update(&app, &ctx, None, |c| {
@@ -516,6 +521,7 @@ pub fn run() {
             record,
             open_recordings,
             search_sounds,
+            try_sound,
             add_sound,
             remove_sound,
             play_sound,

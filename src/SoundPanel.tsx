@@ -1,4 +1,4 @@
-import { Check, Plus, Search, Square } from "lucide-react";
+import { Check, Play, Plus, Search, Square } from "lucide-react";
 import { useState } from "react";
 import { call, run } from "./api";
 import { isSink, reaches } from "./graph";
@@ -80,6 +80,8 @@ function Library({ owned }: { owned: string[] }) {
         {found?.map((f) => (
           <li key={f.file} className="flex items-center gap-2 rounded-md pl-2 hover:bg-desk2">
             <span className="min-w-0 flex-1 truncate" title={f.name}>{f.name}</span>
+            <button className="icon-button" disabled={!!busy} aria-label={`Lancer ${f.name}`} title="Lancer sans l'ajouter"
+              onClick={() => wait(f.file, call("try_sound", { path: f.path }))}><Play size={15} /></button>
             {owned.includes(f.file)
               ? <span className="grid size-8 place-items-center text-mute"><Check size={15} aria-label="déjà ajouté" /></span>
               : <button className="icon-button" disabled={!!busy} aria-label={`Ajouter ${f.name}`} title="Ajouter"
