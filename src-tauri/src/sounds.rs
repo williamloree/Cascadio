@@ -100,7 +100,6 @@ fn path_ok(path: &str) -> bool {
     })
 }
 
-/// Without what would break a command line (`--son "name"`).
 fn clean_name(raw: &str) -> String {
     let text = raw
         .replace("&#x27;", "'")
@@ -134,7 +133,7 @@ pub fn file_path(dir: &Path, file: &str) -> PathBuf {
     dir.join(format!("{file}.mp3"))
 }
 
-/// Adds the sound under a name no other one has: the phone calls it by its name.
+/// Adds the sound under a name no other one has, so that buttons can be told apart.
 pub fn add(all: &mut Vec<Sound>, name: &str, file: String) {
     if all.iter().any(|s| s.file == file) {
         return;

@@ -14,7 +14,7 @@ use cascadio_lib::engine::{self, Cmd, Shared, State};
 use cascadio_lib::model::{Config, Graph, Kind, Link, Node};
 use cascadio_lib::sounds::{self, BOARD};
 use cascadio_lib::win::{self, Policy, Session};
-use windows::Win32::Media::Audio::eRender;
+use windows::Win32::Media::Audio::{eCapture, eRender};
 
 /// Kills only what the test started, and gives the application its output back even on failure.
 struct Player {
@@ -118,7 +118,7 @@ fn sessions_of(pid: u32) -> Vec<Session> {
 /// Two outputs nobody listens to. The meter of the first one may be stuck (seen on S/PDIF).
 fn silent_outputs() -> [String; 2] {
     let e = win::enumerator().unwrap();
-    let default = win::default_output(&e).unwrap();
+    let default = win::default_device(&e, eRender).unwrap();
     let all = win::devices(&e, eRender, None).unwrap();
     let ids = all
         .iter()
@@ -460,4 +460,29 @@ fn a_sound_goes_through_the_voice_changer_into_a_recording() {
     println!("before {quiet:?}, playing {heard}, stopped {stopped}, {size} bytes");
     assert!(quiet == [0.0; 2] && heard > 0.02 && stopped < 1e-4 && size > 100_000);
     run.quit();
+}
+
+/// Asks Windows for the state each device already has: nothing changes.
+#[test]
+#[ignore = "needs real audio devices"]
+fn devices_can_be_switched() {
+    win::init_com();
+    let states = || {
+        let all = serde_json::to_value(win::switches().unwrap()).unwrap();
+        all.as_array().unwrap().clone()
+    };
+    let before = states();
+    println!("{before:#?}");
+    assert!(!before.is_empty());
+    for d in &before {
+        win::switch(d["id"].as_str().unwrap(), d["on"].as_bool().unwrap()).unwrap();
+    }
+    assert_eq!(states(), before);
+    let e = win::enumerator().unwrap();
+    for flow in [eRender, eCapture] {
+        let now = win::default_device(&e, flow).unwrap();
+        win::make_default(&now).unwrap();
+        assert_eq!(win::default_device(&e, flow), Some(now));
+    }
+    assert!(win::switch("unknown", false).is_err());
 }

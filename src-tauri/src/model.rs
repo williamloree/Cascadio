@@ -6,6 +6,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::sounds::Sound;
+use crate::tablet::Tablet;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Source {
@@ -248,6 +249,7 @@ pub struct Config {
     pub profiles: BTreeMap<String, Graph>,
     /// The soundboard, common to every setup.
     pub sounds: Vec<Sound>,
+    pub tablet: Tablet,
     /// Output each moved app had before us (`None`: Windows default), until it is given back.
     pub previous: BTreeMap<String, Option<String>>,
     /// Channel volumes of each app we made silent, until they are given back.
@@ -262,6 +264,7 @@ impl Default for Config {
             profile: "Principal".into(),
             profiles: BTreeMap::new(),
             sounds: vec![],
+            tablet: Tablet::default(),
             previous: BTreeMap::new(),
             silenced: BTreeMap::new(),
         }
@@ -281,6 +284,7 @@ impl Config {
                     g.check()?;
                 }
                 c.sounds.retain(Sound::valid);
+                c.tablet.clean(&c.sounds);
                 Ok(c)
             });
         parsed.unwrap_or_else(|e| {

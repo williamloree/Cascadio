@@ -1,5 +1,4 @@
 import { cleaned, insertAfter, isSink, patchNode, reaches } from "./graph";
-import { Phone, PhoneHelp } from "./parts";
 import type { Graph, Settings, Voice } from "./types";
 
 type Props = { settings: Settings; graph: Graph; setGraph: (g: Graph) => void };
@@ -36,13 +35,11 @@ export function VoicePanel({ settings, graph, setGraph }: Props) {
           <li key={v.name} className="overflow-hidden rounded-md bg-desk3">
             <button aria-pressed={current(v)} disabled={!blocks.length} onClick={() => pick(v)}
               className={`h-12 w-full px-2 ${current(v) ? "bg-amber text-coal" : "enabled:hover:brightness-115"}`}>{v.name}</button>
-            <div className="flex h-7 items-center bg-desk2 pl-1 text-mute"><Phone name={v.name} args={`--voix "${v.name}"`} /></div>
           </li>
         ))}
       </ul>
       <p className="text-mute">Pour ajuster, tourne les boutons du bloc sur la table.</p>
       <p className="text-mute">Discord ou un jeu : choisis « CABLE Output » comme micro, et relie ta voix à la sortie stream.</p>
-      <PhoneHelp />
     </aside>
   );
 }

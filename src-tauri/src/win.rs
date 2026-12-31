@@ -190,10 +190,72 @@ pub fn devices(
     }
 }
 
-pub fn default_output(e: &IMMDeviceEnumerator) -> Option<String> {
+#[derive(serde::Serialize)]
+pub struct Switch {
+    id: String,
+    name: String,
+    mic: bool,
+    pub on: bool,
+}
+
+/// Every plugged device, those switched off in Windows included.
+pub fn switches() -> Result<Vec<Switch>> {
+    unsafe {
+        let states = DEVICE_STATE(DEVICE_STATE_ACTIVE.0 | DEVICE_STATE_DISABLED.0);
+        let list = enumerator()?.EnumAudioEndpoints(eAll, states)?;
+        let one = |i| -> Result<Switch> {
+            let d = list.Item(i)?;
+            Ok(Switch {
+                id: take(d.GetId()?),
+                name: prop(&d, &PKEY_Device_FriendlyName)?,
+                mic: d.cast::<IMMEndpoint>()?.GetDataFlow()? == eCapture,
+                on: d.GetState()? == DEVICE_STATE_ACTIVE,
+            })
+        };
+        Ok((0..list.GetCount()?).filter_map(|i| one(i).ok()).collect())
+    }
+}
+
+/// Calls one method of the interface behind Windows' sound settings, on a device it has just
+/// listed. There is no public API for these either.
+fn configure(id: &str, slot: usize, value: i32) -> Result<()> {
+    const CLIENT: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
+    const CONFIG: GUID = GUID::from_u128(0xf8679f50_850a_41cf_9c72_430f290290c8);
+    type F = unsafe extern "system" fn(*mut c_void, PCWSTR, i32) -> HRESULT;
+    if !switches()?.iter().any(|d| d.id == id) {
+        return Err(windows::Win32::Foundation::ERROR_NOT_FOUND.into());
+    }
+    unsafe {
+        let client: IUnknown = CoCreateInstance(&CLIENT, None, CLSCTX_ALL)?;
+        let mut p: *mut c_void = std::ptr::null_mut();
+        client.query(&CONFIG, &mut p).ok()?;
+        let config = IUnknown::from_raw(p);
+        let table = *(config.as_raw() as *const *const *const c_void);
+        let f: F = std::mem::transmute(*table.add(slot));
+        let id = HSTRING::from(id);
+        f(config.as_raw(), PCWSTR(id.as_ptr()), value).ok()
+    }
+}
+
+// 3 IUnknown slots + 10 methods we do not use.
+const DEFAULT: usize = 13;
+const VISIBLE: usize = 14;
+
+/// What "Disable" does in the sound settings, for the whole of Windows.
+pub fn switch(id: &str, on: bool) -> Result<()> {
+    configure(id, VISIBLE, on.into())
+}
+
+/// Default output or microphone of Windows, for calls too.
+pub fn make_default(id: &str) -> Result<()> {
+    let mut roles = [eConsole, eMultimedia, eCommunications].into_iter();
+    roles.try_for_each(|r| configure(id, DEFAULT, r.0))
+}
+
+pub fn default_device(e: &IMMDeviceEnumerator, flow: EDataFlow) -> Option<String> {
     unsafe {
         Some(take(
-            e.GetDefaultAudioEndpoint(eRender, eConsole)
+            e.GetDefaultAudioEndpoint(flow, eConsole)
                 .ok()?
                 .GetId()
                 .ok()?,

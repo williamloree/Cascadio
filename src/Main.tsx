@@ -7,11 +7,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getLive, useLive, useCascadio, useProblem } from "./api";
 import { Block, Cable, EditContext, type BlockNode } from "./blocks";
 import { CableDialog } from "./CableDialog";
+import { DevicesDialog } from "./DevicesDialog";
 import { effect } from "./effects";
 import { addNode, canConnect, connect, insertEffect, linkId, pairOf, patchNode, reaches, removeNodes } from "./graph";
 import { Problem } from "./parts";
 import { DRAG, Effects, Outputs, Sources, type Item } from "./Shelves";
 import { SoundPanel } from "./SoundPanel";
+import { TabletPage } from "./TabletPage";
 import { TopBar, type Panel } from "./TopBar";
 import { VoicePanel } from "./VoicePanel";
 import type { GraphNode, Settings } from "./types";
@@ -25,6 +27,7 @@ export function Main() {
   const cascadio = useCascadio();
   const problem = useProblem();
   const dialog = useRef<HTMLDialogElement>(null);
+  const devices = useRef<HTMLDialogElement>(null);
   const { settings, undo, redo } = cascadio;
   const [panel, setPanel] = useState<Panel>("");
 
@@ -46,18 +49,22 @@ export function Main() {
     <div className="flex h-full flex-col">
       <TopBar {...cascadio} settings={settings} panel={panel} setPanel={setPanel} />
       {problem && <Problem text={problem} />}
-      <ReactFlowProvider key={settings.profile}>
-        <Editor {...cascadio} settings={settings} panel={panel} onCable={() => dialog.current?.showModal()} />
-      </ReactFlowProvider>
+      {panel === "tablet" ? <TabletPage settings={settings} /> : (
+        <ReactFlowProvider key={settings.profile}>
+          <Editor {...cascadio} settings={settings} panel={panel} onCable={() => dialog.current?.showModal()}
+            onDevices={() => devices.current?.showModal()} />
+        </ReactFlowProvider>
+      )}
+      <DevicesDialog ref={devices} />
       <CableDialog ref={dialog} />
     </div>
   );
 }
 
 type EditorProps = Pick<ReturnType<typeof useCascadio>, "setGraph" | "undo" | "redo" | "savedAt">
-  & { settings: Settings; panel: Panel; onCable: () => void };
+  & { settings: Settings; panel: Panel; onCable: () => void; onDevices: () => void };
 
-function Editor({ settings, setGraph, undo, redo, savedAt, panel, onCable }: EditorProps) {
+function Editor({ settings, setGraph, undo, redo, savedAt, panel, onCable, onDevices }: EditorProps) {
   const { graph, enabled } = settings;
   // What React Flow handles live (dragging, selection, sizes); positions are saved on drop.
   const [view, setView] = useState<View>({});
@@ -187,7 +194,7 @@ function Editor({ settings, setGraph, undo, redo, savedAt, panel, onCable }: Edi
         {panel === "sounds" && <SoundPanel settings={settings} graph={graph} onPick={pick} />}
         {panel === "voice" && <VoicePanel settings={settings} graph={graph} setGraph={setGraph} />}
       </div>
-      <Outputs graph={graph} onPick={pick} onCable={onCable} />
+      <Outputs graph={graph} onPick={pick} onCable={onCable} onDevices={onDevices} />
     </EditContext>
   );
 }

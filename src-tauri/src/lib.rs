@@ -1,3 +1,4 @@
+mod auth;
 pub mod cable;
 pub mod dsp;
 pub mod engine;
@@ -5,6 +6,7 @@ pub mod mixer;
 pub mod model;
 pub mod plan;
 pub mod sounds;
+pub mod tablet;
 mod updater;
 pub mod voice;
 pub mod win;
@@ -23,11 +25,13 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, RunEvent, WebviewWind
 use engine::{Cmd, Shared, State};
 use model::{Config, Graph, Kind};
 use sounds::Sound;
+use tablet::{Does, Tablet};
 
 struct Ctx {
     shared: Arc<Shared>,
     tx: Mutex<Sender<Cmd>>,
     engine: Mutex<Option<JoinHandle<()>>>,
+    tablet: tablet::Server,
     /// When the small window last hid itself, in ms.
     mini_hidden: AtomicU64,
     /// Restarting on a new version: the apps keep their outputs meanwhile.
@@ -56,6 +60,7 @@ struct Settings {
     profiles: Vec<String>,
     sounds: Vec<Sound>,
     voices: [voice::Preset; 10],
+    tablet: Tablet,
     version: &'static str,
 }
 
@@ -68,6 +73,7 @@ impl From<&Config> for Settings {
             profiles: c.profiles.keys().cloned().collect(),
             sounds: c.sounds.clone(),
             voices: voice::PRESETS,
+            tablet: c.tablet.clone(),
             version: updater::VERSION,
         }
     }
@@ -171,6 +177,7 @@ fn remove_sound(app: AppHandle, ctx: Ctxt, name: String) -> Result<(), String> {
     update(&app, &ctx, None, |c| {
         file = sounds::find(&c.sounds, &name).map(|s| s.file.clone());
         c.sounds.retain(|s| Some(&s.file) != file.as_ref());
+        c.tablet.clean(&c.sounds);
         Ok(())
     })?;
     if let Some(f) = file {
@@ -191,38 +198,98 @@ fn stop_sounds() {
     sounds::BOARD.lock().unwrap().stop();
 }
 
-/// Only from outside: the window changes its own graph, so that it can be undone.
-fn set_voice(app: &AppHandle, name: &str) -> Result<(), String> {
-    let preset = voice::find(name).ok_or_else(|| format!("aucune voix ne s'appelle « {name} »"))?;
-    update(app, &app.state::<Ctx>(), None, |c| {
-        let voices = c.graph.nodes.iter_mut().filter(|n| n.kind == Kind::Voice);
-        voices.for_each(|n| n.params = preset.params().map(|(k, v)| (k.into(), v)).into());
+#[tauri::command]
+fn set_tablet(app: AppHandle, ctx: Ctxt, tablet: Tablet) -> Result<(), String> {
+    if tablet.on {
+        ctx.tablet.start(Arc::new(OnTablet(app.clone())))?;
+    } else {
+        ctx.tablet.stop();
+    }
+    update(&app, &ctx, None, |c| {
+        c.tablet = tablet;
+        c.tablet.clean(&c.sounds);
         Ok(())
     })
 }
 
-/// `--son "name"`, `--voix "name"` and `--stop`, sent by Deckette from a phone. False: neither of them.
-fn remote(app: &AppHandle, args: &[String]) -> bool {
-    if args.iter().any(|a| a == "--stop") {
-        stop_sounds();
-        return true;
+#[tauri::command]
+fn tablet_info(ctx: Ctxt) -> tablet::Info {
+    ctx.tablet.info()
+}
+
+#[tauri::command]
+fn renew_tablet_code(ctx: Ctxt) {
+    ctx.tablet.renew();
+}
+
+struct OnTablet(AppHandle);
+
+impl tablet::Host for OnTablet {
+    fn grid(&self) -> serde_json::Value {
+        let ctx = self.0.state::<Ctx>();
+        let c = ctx.shared.config.lock().unwrap();
+        let block = c.graph.nodes.iter().find(|n| n.kind == Kind::Voice);
+        let buttons = c.tablet.buttons.iter().filter_map(|b| {
+            let voice = voice::find(&b.target).filter(|_| b.does == Does::Voice);
+            let on = voice.zip(block).is_some_and(|(v, n)| {
+                let mut params = v.params().into_iter();
+                params.all(|(k, x)| n.param(k) == x)
+            });
+            let label = b.label(&c.sounds)?;
+            Some(serde_json::json!({
+                "row": b.row, "col": b.col, "color": b.color, "does": b.does,
+                "target": b.target, "label": label, "on": on,
+            }))
+        });
+        serde_json::json!({
+            "rows": c.tablet.rows, "cols": c.tablet.cols, "buttons": buttons.collect::<Vec<_>>(),
+        })
     }
-    let Some(at) = args.iter().position(|a| a == "--son" || a == "--voix") else {
-        return false;
-    };
-    let voice = args[at] == "--voix";
-    let (app, name) = (app.clone(), args.get(at + 1).cloned().unwrap_or_default());
-    std::thread::spawn(move || {
-        let done = if voice {
-            set_voice(&app, &name)
-        } else {
-            play_sound(app.state(), name)
-        };
-        if let Err(e) = done {
-            eprintln!("from outside: {e}");
+
+    fn press(&self, does: Does, target: &str) -> Result<(), String> {
+        let ctx = self.0.state::<Ctx>();
+        let c = ctx.shared.config.lock().unwrap().clone();
+        let mut all = c.tablet.buttons.iter();
+        if !all.any(|b| b.does == does && b.target == target) {
+            return Err("ce bouton n'existe plus".into());
         }
-    });
-    true
+        // Said here, because nobody looks at the PC.
+        let linked = |kind| {
+            let mut nodes = c.graph.nodes.iter().filter(|n| n.kind == kind);
+            nodes.any(|n| c.graph.links.iter().any(|l| l.from == n.id))
+        };
+        match does {
+            Does::Stop => stop_sounds(),
+            _ if !c.enabled => return Err("Cascadio est arrêté sur le PC".into()),
+            Does::Sound if !linked(Kind::Sounds) => {
+                return Err("Sur le PC, relie la soundboard à une sortie".into());
+            }
+            Does::Voice if !linked(Kind::Voice) => {
+                return Err("Sur le PC, place le modificateur de voix après ton micro".into());
+            }
+            Does::Sound => {
+                let sound = c.sounds.iter().find(|s| s.file == target);
+                sounds::play(&ctx.sounds_dir(), sound.ok_or("ce son n'existe plus")?)?;
+            }
+            Does::Voice => {
+                let preset = voice::find(target).ok_or("cette voix n'existe plus")?;
+                update(&self.0, &ctx, None, |c| {
+                    let voices = c.graph.nodes.iter_mut().filter(|n| n.kind == Kind::Voice);
+                    for n in voices {
+                        n.params = preset.params().map(|(k, v)| (k.into(), v)).into();
+                        n.off = false;
+                    }
+                    Ok(())
+                })?;
+            }
+        }
+        Ok(())
+    }
+
+    fn file(&self, path: &str) -> Option<(Vec<u8>, String)> {
+        let f = self.0.asset_resolver().get(path.into())?;
+        Some((f.bytes, f.mime_type))
+    }
 }
 
 #[tauri::command]
@@ -241,6 +308,24 @@ fn set_app(ctx: Ctxt, exe: String, volume: Option<f32>, muted: Option<bool>) {
 #[tauri::command]
 fn set_output(ctx: Ctxt, id: String, volume: Option<f32>, muted: Option<bool>) {
     ctx.send(Cmd::Output { id, volume, muted });
+}
+
+#[tauri::command(async)]
+fn list_devices() -> Result<Vec<win::Switch>, String> {
+    win::init_com();
+    win::switches().map_err(|e| format!("appareils illisibles : {e}"))
+}
+
+#[tauri::command(async)]
+fn switch_device(id: String, on: bool) -> Result<(), String> {
+    win::init_com();
+    win::switch(&id, on).map_err(|e| format!("Windows refuse de changer cet appareil : {e}"))
+}
+
+#[tauri::command(async)]
+fn make_default(id: String) -> Result<(), String> {
+    win::init_com();
+    win::make_default(&id).map_err(|e| format!("Windows refuse cet appareil par défaut : {e}"))
 }
 
 #[tauri::command]
@@ -408,13 +493,10 @@ pub fn run() {
     {
         win::wait_for_exit(pid);
     }
-    let quiet = ["--minimized", "--son", "--voix", "--stop"];
-    let minimized = std::env::args().any(|a| quiet.contains(&a.as_str()));
+    let minimized = std::env::args().any(|a| a == "--minimized");
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
-            if !remote(app, &args) {
-                open_main(app.clone())
-            }
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            open_main(app.clone())
         }))
         .invoke_handler(tauri::generate_handler![
             get_settings,
@@ -437,7 +519,13 @@ pub fn run() {
             add_sound,
             remove_sound,
             play_sound,
-            stop_sounds
+            stop_sounds,
+            set_tablet,
+            tablet_info,
+            renew_tablet_code,
+            list_devices,
+            switch_device,
+            make_default
         ])
         .setup(move |app| {
             let path = app.path().app_config_dir()?.join("config.json");
@@ -471,13 +559,20 @@ pub fn run() {
                     },
                 )
             });
+            let tablet = tablet::Server::new(shared.path.with_file_name("tablette.json"));
+            let tablet_on = shared.config.lock().unwrap().tablet.on;
             app.manage(Ctx {
                 shared,
+                tablet,
                 tx: Mutex::new(tx),
                 engine: Mutex::new(Some(engine)),
                 mini_hidden: AtomicU64::new(0),
                 updating: AtomicBool::new(false),
             });
+            let on_tablet = Arc::new(OnTablet(app.handle().clone()));
+            if tablet_on && let Err(e) = app.state::<Ctx>().tablet.start(on_tablet) {
+                eprintln!("tablet page: {e}");
+            }
             // Only now: the pages call commands that need `Ctx` as soon as they load.
             for w in app.config().app.windows.clone() {
                 tauri::WebviewWindowBuilder::from_config(app.handle(), &w)?.build()?;

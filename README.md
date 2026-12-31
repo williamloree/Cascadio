@@ -83,17 +83,17 @@ Les sons sont publiés par les utilisateurs de Myinstants : vérifie que tu as l
 
 Le bouton **Voix** place le modificateur entre ton micro et ses sorties, puis change de voix d'un clic : grave, aiguë, hélium, géant, démon, robot, alien, radio, grotte. Dans Discord ou un jeu, choisis « CABLE Output » comme micro et relie ta voix à la sortie stream.
 
-### Depuis ton téléphone
+### Tablette et téléphone
 
-Avec [Deckette](https://github.com/williamloree/Deckette), crée un bouton « Lancer une appli », choisis `cascadio.exe`, et mets un de ces arguments (le petit téléphone sous chaque son et chaque voix le copie) :
+Le bouton **Tablette** ouvre une page où tu composes un écran de boutons : sons, voix et « Tout arrêter ». Coche « Ouvrir la page tablette », puis scanne le QR code avec ta tablette ou ton téléphone, sur le même Wi-Fi. Tu peux aussi taper l'adresse et le code à 5 chiffres. Rien à installer sur la tablette, qui reste connectée 30 jours.
 
-| Arguments | Effet |
-|---|---|
-| `--son "Nom du son"` | Lancer un son |
-| `--voix "Robot"` | Changer de voix |
-| `--stop` | Arrêter tous les sons |
+La première fois, Windows demande l'autorisation de passer le pare-feu : accepte pour les **réseaux privés**.
 
-Cascadio doit déjà tourner.
+### Appareils audio
+
+En bas, **Gérer les appareils** active ou désactive les sorties et les micros de Windows. Un appareil décoché disparaît de toutes les applications, jusqu'à ce que tu le recoches.
+
+Un clic droit sur une sortie ou un micro, en haut, en bas ou sur la table, permet d'en faire l'appareil **par défaut de Windows**.
 
 ### Près de l'horloge
 
@@ -123,6 +123,7 @@ Le déplacement passe par une interface de Windows que Microsoft ne documente pa
 | `src-tauri/src/dsp.rs` | Les effets |
 | `src-tauri/src/voice.rs` | Le modificateur de voix et ses préréglages |
 | `src-tauri/src/sounds.rs` | La soundboard et la recherche sur Myinstants |
+| `src-tauri/src/tablet.rs`, `auth.rs` | La page tablette, son serveur et son code d'accès |
 | `src-tauri/src/mixer.rs` | Capture, mélange, lecture et fichiers WAV |
 | `src-tauri/src/engine.rs` | Applique le plan et rend tout à l'arrêt |
 | `src-tauri/src/win.rs` | Les appels à Windows |
@@ -151,7 +152,7 @@ Pour publier une version : augmenter `version` dans `src-tauri/Cargo.toml` et `p
 
 - **Lu** : le son des applications et des micros posés sur la table.
 - **Écrit** : `%APPDATA%\fr.williamloree.cascadio\config.json`, les sons ajoutés dans le dossier `sounds` voisin, les enregistrements dans `Musique\Cascadio`, et l'exe lui-même lors d'une mise à jour.
-- **Réseau** : GitHub pour les mises à jour, vb-audio.com seulement si tu demandes la sortie stream, et myinstants.com seulement quand tu cherches ou ajoutes un son. Aucune télémétrie.
+- **Réseau** : GitHub pour les mises à jour, vb-audio.com seulement si tu demandes la sortie stream, et myinstants.com seulement quand tu cherches ou ajoutes un son. La page tablette, éteinte au départ, ouvre un port (4680 à 4689) sur ton réseau local. Aucune télémétrie.
 - **Droits** : aucun droit administrateur, sauf pour l'installateur de VB-CABLE, dont l'empreinte est vérifiée avant.
 
 La revue complète et les risques acceptés : [docs/securite.md](docs/securite.md).
@@ -183,6 +184,7 @@ Les spécifications, écrites avec [Spec Kit](https://github.com/github/spec-kit
 - Couper le son d'une application le coupe aussi dans le stream. Baisser son volume à 0, non.
 - Une seule sortie stream, au nom fixé par VB-CABLE. Le trajet jusqu'à OBS n'a pas encore été testé de bout en bout.
 - Pour Windows, un navigateur est une seule application : ses onglets ne se séparent pas.
+- La page tablette passe en HTTP non chiffré : quelqu'un qui écoute ton Wi-Fi peut lire le code. À garder pour ton réseau à la maison.
 - Pas de plugins VST ou CLAP, ni de son par le réseau.
 - Windows seulement. `model.rs`, `plan.rs` et `dsp.rs` ne dépendent d'aucun système, pour accueillir Linux et macOS un jour.
 

@@ -1,8 +1,8 @@
-import { Check, Disc3, Headphones, Mic, Music, Plus, Radio } from "lucide-react";
+import { Check, Disc3, Headphones, Mic, Music, Plus, Radio, SlidersHorizontal } from "lucide-react";
 import { useLive } from "./api";
 import { EFFECTS } from "./effects";
 import { splitName } from "./graph";
-import { AppIcon } from "./parts";
+import { AppIcon, DeviceMenu } from "./parts";
 import type { Graph, Kind } from "./types";
 
 export type Item = { kind: Kind; key: string; name: string };
@@ -44,24 +44,26 @@ export function Sources(p: Pick) {
       <h2 className={LABEL}>Ce qui joue</h2>
       {apps.length === 0 && <p className="text-sm text-mute">Lance une application qui joue du son, elle apparaîtra ici.</p>}
       {apps.map((a) => <Chip key={a.exe} {...p} item={{ kind: "app", key: a.exe, name: a.name }} title={a.name} icon={<AppIcon exe={a.exe} running />} />)}
-      {mics.map((m) => <Chip key={m.id} {...p} item={{ kind: "mic", key: m.id, name: m.name }} title={splitName(m.name)[0]} icon={<Mic size={17} />} />)}
+      {mics.map((m) => <DeviceMenu key={m.id} id={m.id}><Chip {...p} item={{ kind: "mic", key: m.id, name: m.name }} title={splitName(m.name)[0]} icon={<Mic size={17} />} /></DeviceMenu>)}
       <Chip {...p} item={SOUNDBOARD} title="Soundboard" icon={<Music size={17} />} />
     </section>
   );
 }
 
 /** Where it goes, at the bottom. */
-export function Outputs({ onCable, ...p }: Pick & { onCable: () => void }) {
+export function Outputs({ onCable, onDevices, ...p }: Pick & { onCable: () => void; onDevices: () => void }) {
   const outputs = useLive((s) => s.outputs.map((o) => ({ id: o.id, name: o.name, stream: o.stream })));
   return (
     <section aria-label="Sorties" className={SHELF} onWheel={sideways}>
       <h2 className={LABEL}>Où ça sort</h2>
-      {outputs.map((o) => <Chip key={o.id} {...p} item={{ kind: "output", key: o.id, name: o.name }}
-        title={o.stream ? "Sortie stream" : splitName(o.name)[0]} icon={o.stream ? <Radio size={17} /> : <Headphones size={17} />} />)}
+      {outputs.map((o) => <DeviceMenu key={o.id} id={o.id}><Chip {...p} item={{ kind: "output", key: o.id, name: o.name }}
+        title={o.stream ? "Sortie stream" : splitName(o.name)[0]} icon={o.stream ? <Radio size={17} /> : <Headphones size={17} />} /></DeviceMenu>)}
       <Chip {...p} item={{ kind: "record", key: "", name: "Enregistrement" }} title="Enregistrement" icon={<Disc3 size={17} />} />
       {outputs.length > 0 && !outputs.some((o) => o.stream) && (
         <button onClick={onCable} className="button main shrink-0 !rounded-full"><Radio size={15} />Créer la sortie stream</button>
       )}
+      <button onClick={onDevices} title="Activer ou désactiver des sorties et des micros dans Windows" className="chip !cursor-pointer !bg-transparent !text-mute hover:!text-cream">
+        <SlidersHorizontal size={15} />Gérer les appareils</button>
     </section>
   );
 }

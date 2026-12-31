@@ -19,11 +19,12 @@ Lire le son des applications reliées et des micros placés sur le schéma, chan
 - Chaque schéma reçu ou relu est contrôlé (taille, limites des réglages, boucles). Un fichier de réglages abîmé est mis de côté.
 - Aucun chemin de fichier ne vient de la page.
 - Soundboard (ajoutée le 31/12/2026, hors de la revue du 30/12) : seuls les fichiers de `myinstants.com/media/sounds/` sont téléchargés, 10 Mo et 2 minutes au plus, décodés en Rust avant d'être gardés, sous un nom calculé par Cascadio.
-- `--son`, `--voix` et `--stop` ne peuvent que lancer un son déjà ajouté, choisir une voix toute prête ou arrêter les sons.
+- Page tablette (ajoutée le 31/12/2026, hors de la revue du 30/12) : éteinte tant qu'on ne l'active pas. Code à 5 chiffres, 5 essais par adresse puis attente croissante, blocage après 50 erreurs en une heure. Session de 30 jours, gardée hachée. Les autres sites sont refusés (`Host` et `Origin` vérifiés). Un appareil connecté ne peut appuyer que sur les boutons placés sur l'écran.
 - VB-CABLE : HTTPS et empreinte SHA-256 fixée dans le programme.
 - Dépendances : aucune faille connue le 30/12/2026 (`pnpm audit`, base OSV pour Rust). Trois composants signalés « non maintenus » servent à Linux, pas à l'exe Windows.
 
 ## Risques acceptés
+- La page tablette est en HTTP : sur un Wi-Fi écouté, le code et la session peuvent être lus. Ils ne donnent accès qu'aux boutons placés.
 - Un programme malveillant déjà lancé sur ta session peut modifier les réglages, l'exe, ou échanger l'installateur de VB-CABLE juste avant la question de Windows. Il a déjà les mêmes droits que toi.
 - L'exe n'a pas de certificat Microsoft : SmartScreen avertit au premier lancement.
 - Qui vole la clé de signature **et** le compte GitHub peut publier une fausse version. Active la double authentification sur GitHub.

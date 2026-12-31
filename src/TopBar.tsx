@@ -1,12 +1,12 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { FolderOpen, Menu, Minus, Music, Plus, Speech, Square, Trash2, X } from "lucide-react";
+import { FolderOpen, Menu, Minus, Music, Plus, Speech, Square, Tablet, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DEMO, call, run, useLive, type useCascadio } from "./api";
 import { clock } from "./parts";
 import type { Settings } from "./types";
 
 type Props = Pick<ReturnType<typeof useCascadio>, "setEnabled" | "profile"> & { settings: Settings; panel: Panel; setPanel: (p: Panel) => void };
-export type Panel = "" | "sounds" | "voice";
+export type Panel = "" | "sounds" | "voice" | "tablet";
 
 export function TopBar({ settings, setEnabled, profile, panel, setPanel }: Props) {
   return (
@@ -15,7 +15,7 @@ export function TopBar({ settings, setEnabled, profile, panel, setPanel }: Props
       <Profiles settings={settings} profile={profile} />
       <Readout enabled={settings.enabled} />
       <div className="flex shrink-0 gap-2">
-        {([["sounds", "Soundboard", Music], ["voice", "Voix", Speech]] as const).map(([id, label, Icon]) => (
+        {([["sounds", "Soundboard", Music], ["voice", "Voix", Speech], ["tablet", "Tablette", Tablet]] as const).map(([id, label, Icon]) => (
           <button key={id} aria-pressed={panel === id} aria-label={label} title={label} onClick={() => setPanel(panel === id ? "" : id)}
             className={`button ${panel === id ? "main" : ""}`}><Icon size={15} /><span className="max-[1280px]:hidden">{label}</span></button>
         ))}

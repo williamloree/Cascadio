@@ -19,7 +19,7 @@ export const demoState: State = {
     out("stream", "CABLE Input (VB-Audio Virtual Cable)", 0.4, { stream: true }),
     out("screen", "HP 25mx (NVIDIA High Definition Audio)", 0),
   ],
-  mics: [{ id: "mic", name: "Microphone (Logitech PRO X Wireless Gaming Headset)", level: both(0.1) }],
+  mics: [{ id: "mic", name: "Microphone (Logitech PRO X Wireless Gaming Headset)", level: both(0.1), default: true }],
   levels: { "denoise:1": both(0.1), "compressor:1": both(0.25), "balance:1": [0.02, 0.3], "record:1": both(0.2) },
   recording: { "record:1": 83 },
   metrics: { uptime: 754, latency: 52, lost: 0, cpu: 0.6, mixers: 2 },
@@ -32,6 +32,12 @@ const wire = (from: string, to: string) => [0, 1].map((c) => ({ from, to, out: c
 
 export const demoSettings: Settings = {
   enabled: true, profile: "Stream", profiles: ["Principal", "Soirée"], version: "0.2.0",
+  tablet: {
+    on: true, rows: 3, cols: 4, buttons: [
+      { row: 0, col: 0, color: "#2f6fd0", does: "sound", target: "Applaudissements" }, { row: 0, col: 1, color: "#b23b36", does: "sound", target: "Klaxon" },
+      { row: 1, col: 0, color: "#7a4fc0", does: "voice", target: "Robot" }, { row: 2, col: 3, color: "#46586b", does: "stop", target: "" },
+    ],
+  },
   voices: [
     { name: "Normale", pitch: 0, robot: 0, radio: 0, echo: 0 }, { name: "Grave", pitch: -4, robot: 0, radio: 0, echo: 0 },
     { name: "Démon", pitch: -10, robot: 30, radio: 0, echo: 35 }, { name: "Robot", pitch: 0, robot: 100, radio: 0, echo: 0 },

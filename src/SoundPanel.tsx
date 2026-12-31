@@ -2,7 +2,6 @@ import { Check, Plus, Search, Square } from "lucide-react";
 import { useState } from "react";
 import { call, run } from "./api";
 import { isSink, reaches } from "./graph";
-import { Phone, PhoneHelp } from "./parts";
 import { SOUNDBOARD, type Item } from "./Shelves";
 import { Remove } from "./TopBar";
 import type { Graph, Settings } from "./types";
@@ -38,8 +37,7 @@ export function SoundPanel({ settings, graph, onPick }: { settings: Settings; gr
               <li key={s.file} className="group overflow-hidden rounded-md bg-desk3">
                 <button className="h-14 w-full px-2 leading-tight hover:brightness-115 active:bg-amber active:text-coal" title={s.name}
                   onClick={() => run("play_sound", { name: s.name })}><span className="line-clamp-2 break-words">{s.name}</span></button>
-                <div className="flex h-7 items-center justify-between bg-desk2 pl-1 text-mute">
-                  <Phone name={s.name} args={`--son "${s.name}"`} />
+                <div className="flex h-7 items-center justify-end bg-desk2 text-mute">
                   <Remove name={s.name} onConfirm={() => run("remove_sound", { name: s.name })} />
                 </div>
               </li>
@@ -48,8 +46,6 @@ export function SoundPanel({ settings, graph, onPick }: { settings: Settings; gr
         )}
 
       <Library owned={sounds.map((s) => s.file)} />
-
-      <PhoneHelp><li>Pour un bouton « Tout arrêter », écris --stop.</li></PhoneHelp>
     </aside>
   );
 }

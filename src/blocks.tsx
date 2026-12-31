@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext } from "react";
 import { run, useLive } from "./api";
 import { effect, type Param } from "./effects";
 import { isSink, isSource, splitName } from "./graph";
-import { AppIcon, Band, Fader, Knob, Levels, clock, percent } from "./parts";
+import { AppIcon, Band, DeviceMenu, Fader, Knob, Levels, clock, percent } from "./parts";
 import type { GraphNode, State } from "./types";
 
 export type BlockNode = Node<{ node: GraphNode; streams: boolean }, "block">;
@@ -85,10 +85,10 @@ function AppBlock({ node, streams }: { node: GraphNode; streams: boolean }) {
 
 function MicBlock({ node }: { node: GraphNode }) {
   const { patch } = useContext(EditContext);
-  const here = useLive((s) => s.mics.some((m) => m.id === node.key));
+  const mic = useLive((s) => { const m = s.mics.find((x) => x.id === node.key); return m && { default: m.default }; });
   const level = useCallback((s: State) => s.mics.find((m) => m.id === node.key)?.level, [node.key]);
   return (
-    <Module node={node} width="w-60" title={splitName(node.name)[0]} detail={here ? "Micro" : "Micro débranché"} dim={!here} icon={<Mic size={24} aria-hidden />}>
+    <Module node={node} width="w-60" title={splitName(node.name)[0]} detail={!mic ? "Micro débranché" : mic.default ? "Micro par défaut de Windows" : "Micro"} dim={!mic} icon={<Mic size={24} aria-hidden />}>
       <Fader label="Volume" {...percent} max={200} value={(node.params.volume ?? 1) * 100} level={level}
         onChange={(v) => patch(node.id, { params: { ...node.params, volume: v / 100 } }, `${node.id}.volume`)} />
     </Module>
@@ -185,9 +185,9 @@ function EffectBlock({ node }: { node: GraphNode }) {
 
 export function Block({ data: { node, streams } }: NodeProps<BlockNode>) {
   if (node.kind === "app") return <AppBlock node={node} streams={streams} />;
-  if (node.kind === "mic") return <MicBlock node={node} />;
+  if (node.kind === "mic") return <DeviceMenu id={node.key}><MicBlock node={node} /></DeviceMenu>;
   if (node.kind === "sounds") return <SoundsBlock node={node} />;
-  if (node.kind === "output") return <OutputBlock node={node} />;
+  if (node.kind === "output") return <DeviceMenu id={node.key}><OutputBlock node={node} /></DeviceMenu>;
   if (node.kind === "record") return <RecordBlock node={node} />;
   return <EffectBlock node={node} />;
 }

@@ -1,6 +1,6 @@
-import { AppWindow, Check, Smartphone } from "lucide-react";
+import { AppWindow } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { getLive, useIcon, watchLive } from "./api";
+import { getLive, run, useIcon, useLive, watchLive } from "./api";
 import type { Level, State } from "./types";
 
 export function AppIcon({ exe, running, size = 20 }: { exe: string; running: boolean; size?: number }) {
@@ -151,31 +151,26 @@ export function Band(c: Control) {
 
 export const percent = { min: 0, max: 100, step: 1, def: 100, format: (v: number) => `${Math.round(v)} %` };
 
-/** Copies what a Deckette button must send to do the same from a phone. */
-export function Phone({ name, args }: { name: string; args: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = () => void navigator.clipboard.writeText(args).then(() => {
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  });
+/** Right click on an output or a microphone. */
+export function DeviceMenu({ id, children }: { id: string; children: React.ReactNode }) {
+  const menu = useRef<HTMLDivElement>(null);
+  const known = useLive((s) => [...s.outputs, ...s.mics].find((d) => d.id === id)?.default);
+  const open = (e: React.MouseEvent) => {
+    const m = menu.current;
+    if (!m || known === undefined) return;
+    e.preventDefault();
+    m.showPopover();
+    m.style.left = `${Math.min(e.clientX, innerWidth - m.offsetWidth - 8)}px`;
+    m.style.top = `${Math.min(e.clientY, innerHeight - m.offsetHeight - 8)}px`;
+  };
   return (
-    <button className="flex items-center gap-1 rounded p-1 text-xs hover:text-cream" onClick={copy}
-      title="Copier les arguments pour un bouton Deckette" aria-label={`Copier ${name} pour Deckette`}>
-      {copied ? <><Check size={13} />Copié</> : <Smartphone size={13} />}
-    </button>
-  );
-}
-
-export function PhoneHelp({ children }: { children?: React.ReactNode }) {
-  return (
-    <details className="text-mute">
-      <summary className="cursor-pointer hover:text-cream">Depuis ton téléphone, avec Deckette</summary>
-      <ol className="mt-2 list-decimal space-y-1 pl-5">
-        <li>Dans Deckette, crée un bouton « Lancer une appli » et choisis cascadio.exe.</li>
-        <li>Ici, clique sur le petit téléphone, puis colle dans « Arguments ».</li>
-        {children}
-      </ol>
-    </details>
+    <div className="contents" onContextMenu={open}>
+      {children}
+      <div ref={menu} popover="auto" className="nodrag nopan fixed inset-auto m-0 rounded-lg bg-enamel p-1.5 text-coal shadow-xl">
+        <button className="menu-item" disabled={known} onClick={() => { menu.current?.hidePopover(); run("make_default", { id }); }}>
+          {known ? "Déjà par défaut dans Windows" : "Mettre par défaut dans Windows"}</button>
+      </div>
+    </div>
   );
 }
 

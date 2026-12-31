@@ -77,6 +77,7 @@ pub struct OutputState {
 pub struct MicState {
     pub id: String,
     pub name: String,
+    pub default: bool,
     pub level: Frame,
 }
 
@@ -130,6 +131,7 @@ struct Engine {
     outputs: Vec<Device>,
     mics: Vec<Device>,
     default: Option<String>,
+    default_mic: Option<String>,
     sessions: Vec<Session>,
     parents: HashMap<u32, u32>,
     volumes: HashMap<String, f32>,
@@ -184,6 +186,7 @@ pub fn run(
         outputs: vec![],
         mics: vec![],
         default: None,
+        default_mic: None,
         sessions: vec![],
         parents: HashMap::new(),
         volumes: HashMap::new(),
@@ -264,7 +267,8 @@ impl Engine {
                 }
             }
             self.mics = win::devices(&self.enumerator, eCapture, None).unwrap_or_default();
-            self.default = win::default_output(&self.enumerator);
+            self.default = win::default_device(&self.enumerator, eRender);
+            self.default_mic = win::default_device(&self.enumerator, eCapture);
         }
         self.scan_sessions();
 
@@ -617,6 +621,7 @@ impl Engine {
                 // The other end of the stream output is not a microphone.
                 .filter(|d| !cable::is_cable(&d.name))
                 .map(|d| MicState {
+                    default: self.default_mic.as_ref() == Some(&d.id),
                     id: d.id.clone(),
                     name: d.name.clone(),
                     level: level(d),
