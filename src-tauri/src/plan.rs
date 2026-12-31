@@ -133,6 +133,9 @@ impl Builder<'_> {
     fn inputs(&mut self, node: &Node) -> Vec<Input> {
         let graph = self.graph;
         let mut out = Vec::new();
+        let chosen = (node.kind == Kind::Switch)
+            .then(|| graph.chosen(node))
+            .flatten();
         for l in graph.links.iter().filter(|l| l.to == node.id) {
             let Some(from) = graph.node(&l.from) else {
                 continue;
@@ -148,6 +151,10 @@ impl Builder<'_> {
                 Some(i) => i,
                 None => self.add(from),
             };
+            // The others stay captured: changing is instant, and Windows does not play them.
+            if chosen.is_some_and(|c| c != l.from) {
+                continue;
+            }
             let input = Input {
                 step,
                 out: l.out,
@@ -279,6 +286,30 @@ mod tests {
 
     fn run(links: &[(&str, &str)]) -> Plan {
         solve(&graph(links), Case::default())
+    }
+
+    #[test]
+    fn a_switch_lets_one_input_through_and_keeps_the_others_quiet() {
+        let mut g = graph(&[("mic", "sw"), ("game", "sw"), ("sw", "headset")]);
+        g.nodes.push(node("sw", Kind::Switch));
+        for (key, heard) in [
+            ("", "mic"),
+            ("game", "game"),
+            ("mic", "mic"),
+            ("gone", "mic"),
+        ] {
+            g.nodes.last_mut().unwrap().key = key.into();
+            let p = solve(&g, Case::default());
+            let mix = &p.mixes["headset"];
+            let sw = mix.steps.iter().find(|s| s.node.id == "sw").unwrap();
+            let from: Vec<_> = sw
+                .inputs
+                .iter()
+                .map(|i| &mix.steps[i.step].node.id)
+                .collect();
+            assert_eq!(from, [heard, heard], "{key}");
+            assert!(p.silent.contains("game") && mix.steps.len() == 3);
+        }
     }
 
     #[test]

@@ -36,6 +36,8 @@ struct Ctx {
     mini_hidden: AtomicU64,
     /// Restarting on a new version: the apps keep their outputs meanwhile.
     updating: AtomicBool,
+    /// Asked with the button: the window comes back.
+    reopen: AtomicBool,
 }
 
 type Ctxt<'a> = tauri::State<'a, Ctx>;
@@ -48,6 +50,10 @@ impl Ctx {
 
     fn sounds_dir(&self) -> std::path::PathBuf {
         self.shared.path.with_file_name("sounds")
+    }
+
+    fn images_dir(&self) -> std::path::PathBuf {
+        self.shared.path.with_file_name("images")
     }
 }
 
@@ -217,6 +223,19 @@ fn set_tablet(app: AppHandle, ctx: Ctxt, tablet: Tablet) -> Result<(), String> {
     })
 }
 
+#[tauri::command(async)]
+fn add_image(ctx: Ctxt, data: Vec<u8>) -> Result<String, String> {
+    tablet::save_image(&ctx.images_dir(), &data)
+}
+
+#[tauri::command(async)]
+fn get_image(ctx: Ctxt, name: String) -> Option<String> {
+    use base64::Engine;
+    let data = std::fs::read(tablet::image_path(&ctx.images_dir(), &name)?).ok()?;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(data);
+    Some(format!("data:image/webp;base64,{b64}"))
+}
+
 #[tauri::command]
 fn tablet_info(ctx: Ctxt) -> tablet::Info {
     ctx.tablet.info()
@@ -225,6 +244,23 @@ fn tablet_info(ctx: Ctxt) -> tablet::Info {
 #[tauri::command]
 fn renew_tablet_code(ctx: Ctxt) {
     ctx.tablet.renew();
+}
+
+/// Nothing when the block is not in the open setup.
+fn block_button(graph: &Graph, b: &tablet::Button) -> Option<serde_json::Value> {
+    let node = graph.node(&b.target)?;
+    // The microphone at the top of what goes through a switch.
+    let mut from = graph.chosen(node).filter(|_| node.kind == Kind::Switch);
+    while let Some(up) = from.and_then(|id| graph.inputs(id).first().copied()) {
+        from = Some(up);
+    }
+    Some(serde_json::json!({
+        "row": b.row, "col": b.col, "color": b.color, "does": b.does, "target": b.target,
+        "image": b.image, "label": node.name, "on": !node.off,
+        "level": (node.kind == Kind::Gain).then(|| node.param("level")),
+        "from": from.and_then(|id| graph.node(id)).map(|n| &n.name),
+        "switch": node.kind == Kind::Switch,
+    }))
 }
 
 struct OnTablet(AppHandle);
@@ -240,10 +276,13 @@ impl tablet::Host for OnTablet {
                 let mut params = v.params().into_iter();
                 params.all(|(k, x)| n.param(k) == x)
             });
+            if b.does == Does::Block {
+                return block_button(&c.graph, b);
+            }
             let label = b.label(&c.sounds)?;
             Some(serde_json::json!({
                 "row": b.row, "col": b.col, "color": b.color, "does": b.does,
-                "target": b.target, "label": label, "on": on,
+                "target": b.target, "image": b.image, "label": label, "on": on,
             }))
         });
         serde_json::json!({
@@ -251,7 +290,7 @@ impl tablet::Host for OnTablet {
         })
     }
 
-    fn press(&self, does: Does, target: &str) -> Result<(), String> {
+    fn press(&self, does: Does, target: &str, value: Option<f32>) -> Result<(), String> {
         let ctx = self.0.state::<Ctx>();
         let c = ctx.shared.config.lock().unwrap().clone();
         let mut all = c.tablet.buttons.iter();
@@ -276,6 +315,7 @@ impl tablet::Host for OnTablet {
                 let sound = c.sounds.iter().find(|s| s.file == target);
                 sounds::play(&ctx.sounds_dir(), sound.ok_or("ce son n'existe plus")?)?;
             }
+            Does::Block => update(&self.0, &ctx, None, |c| c.graph.press(target, value))?,
             Does::Voice => {
                 let preset = voice::find(target).ok_or("cette voix n'existe plus")?;
                 update(&self.0, &ctx, None, |c| {
@@ -295,6 +335,11 @@ impl tablet::Host for OnTablet {
         let f = self.0.asset_resolver().get(path.into())?;
         Some((f.bytes, f.mime_type))
     }
+
+    fn image(&self, name: &str) -> Option<Vec<u8>> {
+        let dir = self.0.state::<Ctx>().images_dir();
+        std::fs::read(tablet::image_path(&dir, name)?).ok()
+    }
 }
 
 #[tauri::command]
@@ -311,8 +356,8 @@ fn set_app(ctx: Ctxt, exe: String, volume: Option<f32>, muted: Option<bool>) {
 }
 
 #[tauri::command]
-fn set_output(ctx: Ctxt, id: String, volume: Option<f32>, muted: Option<bool>) {
-    ctx.send(Cmd::Output { id, volume, muted });
+fn set_device(ctx: Ctxt, id: String, volume: Option<f32>, muted: Option<bool>) {
+    ctx.send(Cmd::Device { id, volume, muted });
 }
 
 #[tauri::command(async)]
@@ -336,6 +381,26 @@ fn make_default(id: String) -> Result<(), String> {
 #[tauri::command]
 fn app_icon(ctx: Ctxt, exe: String) -> Option<String> {
     ctx.shared.identities.lock().unwrap().get(&exe)?.1.clone()
+}
+
+/// The version just installed, or nothing when this one is the latest.
+#[tauri::command(async)]
+fn check_update() -> Result<Option<String>, String> {
+    if cfg!(debug_assertions) {
+        return Err("version de développement, jamais remplacée".into());
+    }
+    match updater::check_and_install() {
+        Ok(updater::Outcome::Installed(tag)) => Ok(Some(tag)),
+        Ok(updater::Outcome::UpToDate) => Ok(None),
+        Err(e) => Err(format!("mise à jour impossible : {e}")),
+    }
+}
+
+#[tauri::command]
+fn restart(app: AppHandle, ctx: Ctxt) {
+    ctx.reopen.store(true, Ordering::Relaxed);
+    ctx.updating.store(true, Ordering::Relaxed);
+    app.exit(0);
 }
 
 #[tauri::command(async)]
@@ -509,9 +574,11 @@ pub fn run() {
             save_graph,
             set_enabled,
             set_app,
-            set_output,
+            set_device,
             app_icon,
             install_cable,
+            check_update,
+            restart,
             get_autostart,
             set_autostart,
             open_main,
@@ -527,6 +594,8 @@ pub fn run() {
             play_sound,
             stop_sounds,
             set_tablet,
+            add_image,
+            get_image,
             tablet_info,
             renew_tablet_code,
             list_devices,
@@ -574,7 +643,12 @@ pub fn run() {
                 engine: Mutex::new(Some(engine)),
                 mini_hidden: AtomicU64::new(0),
                 updating: AtomicBool::new(false),
+                reopen: AtomicBool::new(false),
             });
+            // Only now, never while one is being added.
+            let ctx = app.state::<Ctx>();
+            let buttons = ctx.shared.config.lock().unwrap().tablet.buttons.clone();
+            tablet::sweep_images(&ctx.images_dir(), &buttons);
             let on_tablet = Arc::new(OnTablet(app.handle().clone()));
             if tablet_on && let Err(e) = app.state::<Ctx>().tablet.start(on_tablet) {
                 eprintln!("tablet page: {e}");
@@ -620,9 +694,12 @@ pub fn run() {
                 }
                 if updating && let Ok(exe) = std::env::current_exe() {
                     let own = std::process::id().to_string();
-                    let next = std::process::Command::new(exe)
-                        .args(["--minimized", "--after", &own])
-                        .spawn();
+                    let mut next = std::process::Command::new(exe);
+                    next.args(["--after", &own]);
+                    if !ctx.reopen.load(Ordering::Relaxed) {
+                        next.arg("--minimized");
+                    }
+                    let next = next.spawn();
                     if let Err(e) = next {
                         eprintln!("restart: {e}");
                     }

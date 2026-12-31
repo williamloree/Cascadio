@@ -5,6 +5,7 @@
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
+use std::sync::Mutex;
 use windows::Win32::Networking::WinHttp::*;
 use windows::core::{PCWSTR, w};
 
@@ -161,8 +162,24 @@ pub enum Outcome {
     Installed(String),
 }
 
+/// Version installed since the start. Locked during a check: the button and the automatic one
+/// never replace the exe together.
+static INSTALLED: Mutex<Option<String>> = Mutex::new(None);
+
 /// Looks for a newer release and installs it in place of the running exe. Caller restarts.
 pub fn check_and_install() -> Result<Outcome, String> {
+    let mut installed = INSTALLED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(tag) = &*installed {
+        return Ok(Outcome::Installed(tag.clone()));
+    }
+    let done = install_latest()?;
+    if let Outcome::Installed(tag) = &done {
+        *installed = Some(tag.clone());
+    }
+    Ok(done)
+}
+
+fn install_latest() -> Result<Outcome, String> {
     let body = get(
         &format!("https://api.github.com/repos/{REPO}/releases/latest"),
         MAX_TEXT,

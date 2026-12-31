@@ -1,6 +1,6 @@
 import { BaseEdge, Handle, Position, getBezierPath, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
-import { Circle, Disc3, FolderOpen, Headphones, Mic, Music, Radio, Square, Volume2, VolumeX, X } from "lucide-react";
-import { createContext, useCallback, useContext } from "react";
+import { Circle, Disc3, FolderOpen, Headphones, Mic, MicOff, Music, Pencil, Radio, Split, Square, Volume2, VolumeX, X } from "lucide-react";
+import { createContext, useCallback, useContext, useState } from "react";
 import { run, useLive } from "./api";
 import { effect, type Param } from "./effects";
 import { isSink, isSource, splitName } from "./graph";
@@ -9,8 +9,11 @@ import type { GraphNode, State } from "./types";
 
 export type BlockNode = Node<{ node: GraphNode; streams: boolean }, "block">;
 
-type Edit = { patch: (id: string, patch: Partial<GraphNode>, tag: string) => void; remove: (id: string) => void };
-export const EditContext = createContext<Edit>({ patch: () => {}, remove: () => {} });
+type Edit = {
+  patch: (id: string, patch: Partial<GraphNode>, tag: string) => void; remove: (id: string) => void;
+  inputs: (id: string) => { id: string; name: string }[];
+};
+export const EditContext = createContext<Edit>({ patch: () => {}, remove: () => {}, inputs: () => [] });
 
 /** The sound goes down: in by the top, out by the bottom. */
 function Jacks({ type }: { type: "source" | "target" }) {
@@ -25,7 +28,8 @@ function Module(p: {
   node: GraphNode; icon: React.ReactNode; title: string; detail?: string; width: string; dim?: boolean;
   action?: React.ReactNode; children?: React.ReactNode;
 }) {
-  const { remove } = useContext(EditContext);
+  const { patch, remove } = useContext(EditContext);
+  const [name, setName] = useState<string | null>(null);
   const { kind, id } = p.node;
   const fx = !isSource(kind) && !isSink(kind);
   return (
@@ -34,9 +38,16 @@ function Module(p: {
       <div className="flex items-center gap-2.5">
         {p.icon}
         <div className="min-w-0 flex-1 leading-tight">
-          <p className="truncate text-[15px]" title={p.title}>{p.title}</p>
+          {name === null
+            ? <p className="truncate text-[15px]" title={p.title} onDoubleClick={() => fx && setName(p.title)}>{p.title}</p>
+            : <input autoFocus aria-label="Nom du bloc" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()}
+                onBlur={() => { patch(id, { name: name.trim() || effect(kind)!.label }, ""); setName(null); }}
+                onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setName(null); }}
+                className="nodrag w-full rounded bg-well px-1.5 text-[15px] text-cream" />}
           {p.detail && <p className="soft truncate text-xs" title={p.detail}>{p.detail}</p>}
         </div>
+        {fx && name === null && <button className="nodrag soft -mr-2 grid size-6 shrink-0 place-items-center rounded opacity-0 hover:!opacity-100 focus-visible:opacity-100 group-hover:opacity-70"
+          aria-label={`Renommer ${p.title}`} title="Renommer" onClick={() => setName(p.title)}><Pencil size={13} /></button>}
         <button className="nodrag soft -mr-1.5 grid size-6 place-items-center rounded opacity-0 hover:!opacity-100 focus-visible:opacity-100 group-hover:opacity-70"
           aria-label={`Retirer ${p.title}`} title="Retirer du schéma" onClick={() => remove(id)}><X size={15} /></button>
         {p.action}
@@ -47,11 +58,12 @@ function Module(p: {
   );
 }
 
-function Mute({ on, name, onClick }: { on: boolean; name: string; onClick: () => void }) {
+function Mute({ on, name, mic, onClick }: { on: boolean; name: string; mic?: boolean; onClick: () => void }) {
+  const [Off, On] = mic ? [MicOff, Mic] : [VolumeX, Volume2];
   return (
-    <button onClick={onClick} aria-pressed={on} aria-label={`Couper ${name}`} title={on ? "Remettre le son" : "Couper le son"}
+    <button onClick={onClick} aria-pressed={on} aria-label={`Couper ${name}`} title={mic ? (on ? "Rallumer le micro" : "Couper le micro") : on ? "Remettre le son" : "Couper le son"}
       className={`nodrag mt-4 grid size-[26px] shrink-0 place-items-center rounded ${on ? "bg-amber text-coal" : "soft hover:bg-black/10"}`}>
-      {on ? <VolumeX size={16} /> : <Volume2 size={16} />}
+      {on ? <Off size={16} /> : <On size={16} />}
     </button>
   );
 }
@@ -85,12 +97,17 @@ function AppBlock({ node, streams }: { node: GraphNode; streams: boolean }) {
 
 function MicBlock({ node }: { node: GraphNode }) {
   const { patch } = useContext(EditContext);
-  const mic = useLive((s) => { const m = s.mics.find((x) => x.id === node.key); return m && { default: m.default }; });
+  const mic = useLive((s) => { const m = s.mics.find((x) => x.id === node.key); return m && { default: m.default, muted: m.muted }; });
   const level = useCallback((s: State) => s.mics.find((m) => m.id === node.key)?.level, [node.key]);
+  const name = splitName(node.name)[0];
+  const detail = !mic ? "Micro débranché" : mic.muted ? "Coupé dans tout Windows" : mic.default ? "Micro par défaut de Windows" : "Micro";
   return (
-    <Module node={node} width="w-60" title={splitName(node.name)[0]} detail={!mic ? "Micro débranché" : mic.default ? "Micro par défaut de Windows" : "Micro"} dim={!mic} icon={<Mic size={24} aria-hidden />}>
-      <Fader label="Volume" {...percent} max={200} value={(node.params.volume ?? 1) * 100} level={level}
-        onChange={(v) => patch(node.id, { params: { ...node.params, volume: v / 100 } }, `${node.id}.volume`)} />
+    <Module node={node} width="w-60" title={name} detail={detail} dim={!mic} icon={<Mic size={24} aria-hidden />}>
+      <div className="flex gap-2">
+        {mic && <Mute mic on={mic.muted} name={name} onClick={() => run("set_device", { id: node.key, muted: !mic.muted })} />}
+        <Fader label="Volume" {...percent} max={200} value={(node.params.volume ?? 1) * 100} level={level}
+          onChange={(v) => patch(node.id, { params: { ...node.params, volume: v / 100 } }, `${node.id}.volume`)} />
+      </div>
     </Module>
   );
 }
@@ -120,9 +137,9 @@ function OutputBlock({ node }: { node: GraphNode }) {
     <Module node={node} width="w-60" title={name} detail={detail} dim={!o} icon={<Icon size={24} aria-hidden />}>
       {o && (
         <div className="flex gap-2">
-          <Mute on={o.muted} name={name} onClick={() => run("set_output", { id: node.key, muted: !o.muted })} />
+          <Mute on={o.muted} name={name} onClick={() => run("set_device", { id: node.key, muted: !o.muted })} />
           <Fader label="Volume" {...percent} value={o.volume * 100} level={level}
-            onChange={(v) => run("set_output", { id: node.key, volume: v / 100 })} />
+            onChange={(v) => run("set_device", { id: node.key, volume: v / 100 })} />
         </div>
       )}
     </Module>
@@ -173,11 +190,31 @@ function EffectBlock({ node }: { node: GraphNode }) {
       className={`nodrag h-6 rounded px-2 text-xs ${node.off ? "bg-well text-mute" : "bg-amber text-coal"}`}>{node.off ? "Coupé" : "Actif"}</button>
   );
   return (
-    <Module node={node} width={eq ? "w-80" : "w-64"} title={fx.label} dim={node.off} action={power} icon={<fx.icon size={20} className="shrink-0" aria-hidden />}
-      detail={fx.params.length ? undefined : "Garde la voix, enlève le bruit"}>
+    <Module node={node} width={eq ? "w-80" : "w-64"} title={node.name} dim={node.off} action={power} icon={<fx.icon size={20} className="shrink-0" aria-hidden />}
+      detail={node.name !== fx.label ? fx.label : fx.params.length ? undefined : "Garde la voix, enlève le bruit"}>
       {eq && <Fader label="Basses" value={node.params["64"] ?? 0} min={-12} max={12} step={0.5} def={0} format={(v) => `${v > 0 ? "+" : ""}${String(v).replace(".", ",")} dB`}
         onChange={(v) => patch(node.id, { params: { ...node.params, 32: v, 64: v, 125: v / 2 } }, `${node.id}.bass`)} />}
       {controls.length > 0 && <div className={`flex ${eq ? "justify-between" : "flex-wrap justify-center gap-x-1 gap-y-2"}`}>{controls}</div>}
+      <div className="relative h-3 [&>.groove]:!inset-0 [&>.groove]:!py-0.5 fader"><Levels level={level} /></div>
+    </Module>
+  );
+}
+
+/** Like the switch of the engine: the first input when the chosen one is gone. */
+function SwitchBlock({ node }: { node: GraphNode }) {
+  const { patch, inputs } = useContext(EditContext);
+  const level = useCallback((s: State) => s.levels[node.id], [node.id]);
+  const all = inputs(node.id);
+  const chosen = all.find((i) => i.id === node.key) ?? all[0];
+  return (
+    <Module node={node} width="w-64" title={node.name} detail="Un seul passe à la fois" icon={<Split size={20} className="shrink-0" aria-hidden />}>
+      {all.length < 2 && <p className="soft text-xs">Branche au moins deux micros au-dessus.</p>}
+      <div role="radiogroup" aria-label="Ce qui passe" className="space-y-1">
+        {all.map((i) => (
+          <button key={i.id} role="radio" aria-checked={i === chosen} title={i.name} onClick={() => patch(node.id, { key: i.id }, "")}
+            className={`nodrag block h-8 w-full truncate rounded px-2.5 text-left text-sm ${i === chosen ? "bg-amber text-coal" : "bg-well text-mute hover:text-cream"}`}>{i.name}</button>
+        ))}
+      </div>
       <div className="relative h-3 [&>.groove]:!inset-0 [&>.groove]:!py-0.5 fader"><Levels level={level} /></div>
     </Module>
   );
@@ -189,6 +226,7 @@ export function Block({ data: { node, streams } }: NodeProps<BlockNode>) {
   if (node.kind === "sounds") return <SoundsBlock node={node} />;
   if (node.kind === "output") return <DeviceMenu id={node.key}><OutputBlock node={node} /></DeviceMenu>;
   if (node.kind === "record") return <RecordBlock node={node} />;
+  if (node.kind === "switch") return <SwitchBlock node={node} />;
   return <EffectBlock node={node} />;
 }
 

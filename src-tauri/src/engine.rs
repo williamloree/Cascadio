@@ -35,7 +35,8 @@ pub enum Cmd {
         volume: Option<f32>,
         muted: Option<bool>,
     },
-    Output {
+    /// An output or a microphone.
+    Device {
         id: String,
         volume: Option<f32>,
         muted: Option<bool>,
@@ -78,6 +79,7 @@ pub struct MicState {
     pub id: String,
     pub name: String,
     pub default: bool,
+    pub muted: bool,
     pub level: Frame,
 }
 
@@ -524,8 +526,9 @@ impl Engine {
                     }
                 }
             }
-            Cmd::Output { id, volume, muted } => {
-                let device = self.outputs.iter().find(|d| d.id == id);
+            Cmd::Device { id, volume, muted } => {
+                let mut all = self.outputs.iter().chain(&self.mics);
+                let device = all.find(|d| d.id == id);
                 if let Some(ctl) = device.and_then(|d| d.volume.as_ref()) {
                     unsafe {
                         if let Some(v) = volume {
@@ -622,6 +625,7 @@ impl Engine {
                 .filter(|d| !cable::is_cable(&d.name))
                 .map(|d| MicState {
                     default: self.default_mic.as_ref() == Some(&d.id),
+                    muted: muted(d).is_some_and(|m| m.as_bool()),
                     id: d.id.clone(),
                     name: d.name.clone(),
                     level: level(d),

@@ -1,6 +1,6 @@
 [package]
 name = "cascadio"
-version = "0.4.1"
+version = "0.5.0"
 description = "Choisis sur quelle sortie audio joue chaque application"
 edition = "2024"
 license = "MIT"

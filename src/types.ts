@@ -1,6 +1,7 @@
 export type Kind = "app" | "mic" | "sounds" | "output" | "record" | EffectKind;
 export type EffectKind =
-  | "gain" | "balance" | "eq" | "compressor" | "limiter" | "gate" | "denoise" | "saturator" | "delay" | "reverb" | "voice";
+  | "gain" | "balance" | "eq" | "compressor" | "limiter" | "gate" | "denoise" | "saturator" | "delay" | "reverb" | "voice" | "switch";
+/** `key`: executable, device id, or the block a switch lets through. */
 export type GraphNode = {
   id: string; kind: Kind; key: string; name: string; x: number; y: number;
   params: Record<string, number>; off: boolean;
@@ -11,8 +12,8 @@ export type Graph = { nodes: GraphNode[]; links: Link[] };
 export type Settings = { graph: Graph; enabled: boolean; profile: string; profiles: string[]; sounds: Sound[]; voices: Voice[]; tablet: Tablet; version: string };
 /** A ready-made voice: its name, then the settings of the block. */
 export type Voice = { name: string; pitch: number; robot: number; radio: number; echo: number };
-/** `target`: file of a sound, name of a voice. */
-export type PadButton = { row: number; col: number; color: string; does: "sound" | "voice" | "stop"; target: string };
+/** `target`: file of a sound, name of a voice, id of a block. */
+export type PadButton = { row: number; col: number; color: string; does: "sound" | "voice" | "stop" | "block"; target: string; image?: string | null };
 export type Tablet = { on: boolean; rows: number; cols: number; buttons: PadButton[] };
 export type Sound = { name: string; file: string };
 
@@ -23,7 +24,7 @@ export type AppState = {
 export type OutputState = {
   id: string; name: string; volume: number; muted: boolean; level: Level; default: boolean; stream: boolean;
 };
-export type MicState = { id: string; name: string; level: Level; default: boolean };
+export type MicState = { id: string; name: string; level: Level; default: boolean; muted: boolean };
 export type Metrics = { uptime: number; latency: number; lost: number; cpu: number; mixers: number };
 export type State = {
   apps: AppState[]; outputs: OutputState[]; mics: MicState[]; levels: Record<string, Level>;

@@ -1,7 +1,7 @@
 # Mises à jour
 
 ## Pour l'utilisateur
-Rien à faire. Une minute après le lancement, puis toutes les 6 heures, Cascadio regarde la dernière release de `williamloree/Cascadio`. Une version plus récente est téléchargée, vérifiée, et prend la place du fichier en service. Cascadio redémarre dessus quand personne ne peut le remarquer : aucune fenêtre ouverte et aucun son qui passe par lui. Sinon, elle servira au prochain lancement.
+Rien à faire. Une minute après le lancement, puis toutes les 6 heures, Cascadio regarde la dernière release de `williamloree/Cascadio`. Une version plus récente est téléchargée, vérifiée, et prend la place du fichier en service. Cascadio redémarre dessus quand personne ne peut le remarquer : aucune fenêtre ouverte et aucun son qui passe par lui. Sinon, elle servira au prochain lancement. Pour ne pas attendre : menu ☰, **Chercher une mise à jour**.
 
 ## Ce qui est vérifié
 1. L'empreinte SHA-256, contre un téléchargement abîmé.

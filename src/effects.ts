@@ -1,6 +1,6 @@
 import {
   AudioWaveform, ChartNoAxesColumn, ChevronsDownUp, CircleGauge, DoorOpen, Flame, MoveHorizontal,
-  Repeat2, Speech, Sparkles, Waves, type LucideIcon,
+  Repeat2, Split, Speech, Sparkles, Waves, type LucideIcon,
 } from "lucide-react";
 import type { EffectKind, Kind } from "./types";
 
@@ -53,6 +53,7 @@ export const EFFECTS: Effect[] = [
       p("pitch", "Hauteur", -12, 12, 0, ""), p("robot", "Robot", 0, 100, 0, "%", 1),
       p("radio", "Radio", 0, 100, 0, "%", 1), p("echo", "Écho", 0, 100, 0, "%", 1),
     ] },
+  { kind: "switch", label: "Sélecteur", help: "Branche deux micros dessus, et choisis lequel on entend.", icon: Split, params: [] },
 ];
 
 export const effect = (kind: Kind) => EFFECTS.find((e) => e.kind === kind);

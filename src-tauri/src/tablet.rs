@@ -18,11 +18,13 @@ use tokio::sync::oneshot;
 
 use crate::auth::{Auth, Refused, SESSION_SECONDS};
 use crate::sounds::Sound;
+use crate::updater::sha256_hex;
 use crate::voice;
 
 const PORTS: std::ops::Range<u16> = 4680..4690;
 const COOKIE: &str = "cascadio";
 const MAX_SIDE: u8 = 8;
+const MAX_IMAGE: usize = 1 << 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -30,6 +32,8 @@ pub enum Does {
     Sound,
     Voice,
     Stop,
+    /// An effect of the open setup.
+    Block,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -39,8 +43,44 @@ pub struct Button {
     /// `#rrggbb`
     pub color: String,
     pub does: Does,
-    /// File of a sound, name of a voice.
+    /// File of a sound, name of a voice, id of a block.
     pub target: String,
+    /// Made by `save_image`.
+    #[serde(default)]
+    pub image: Option<String>,
+}
+
+fn image_ok(name: &str) -> bool {
+    name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+pub fn image_path(dir: &std::path::Path, name: &str) -> Option<PathBuf> {
+    image_ok(name).then(|| dir.join(format!("{name}.webp")))
+}
+
+/// Keeps a picture that the interface has already made small.
+pub fn save_image(dir: &std::path::Path, data: &[u8]) -> Result<String, String> {
+    if data.len() > MAX_IMAGE || data.get(..4) != Some(b"RIFF") || data.get(8..12) != Some(b"WEBP")
+    {
+        return Err("image refusée".into());
+    }
+    let name = sha256_hex(data);
+    std::fs::create_dir_all(dir)
+        .and_then(|()| std::fs::write(dir.join(format!("{name}.webp")), data))
+        .map_err(|e| format!("image non enregistrée : {e}"))?;
+    Ok(name)
+}
+
+/// Removes our pictures that no button shows any more.
+pub fn sweep_images(dir: &std::path::Path, used: &[Button]) {
+    let files = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    for path in files.map(|f| f.path()) {
+        let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or("");
+        let ours = image_ok(name) && path.extension().is_some_and(|e| e == "webp");
+        if ours && !used.iter().any(|b| b.image.as_deref() == Some(name)) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -69,14 +109,17 @@ impl Tablet {
         self.rows = self.rows.clamp(1, MAX_SIDE);
         self.cols = self.cols.clamp(1, MAX_SIDE);
         let (rows, cols, mut taken) = (self.rows, self.cols, vec![]);
-        self.buttons.retain(|b| {
+        self.buttons.retain_mut(|b| {
+            b.image.take_if(|i| !image_ok(i));
             let hex = b.color.strip_prefix('#');
             let color =
                 hex.is_some_and(|h| h.len() == 6 && h.bytes().all(|c| c.is_ascii_hexdigit()));
             let ok = b.row < rows
                 && b.col < cols
                 && color
-                && b.label(sounds).is_some()
+                // A block may belong to another setup: it stays.
+                && (b.does == Does::Block || b.label(sounds).is_some())
+                && b.target.len() <= 400
                 && !taken.contains(&(b.row, b.col));
             taken.push((b.row, b.col));
             ok
@@ -93,6 +136,7 @@ impl Button {
             }
             Does::Voice => voice::find(&self.target).map(|v| v.name),
             Does::Stop => Some("Tout arrêter"),
+            Does::Block => None,
         }
     }
 }
@@ -101,9 +145,12 @@ impl Button {
 pub trait Host: Send + Sync + 'static {
     /// The grid, as the page draws it.
     fn grid(&self) -> Value;
-    fn press(&self, does: Does, target: &str) -> Result<(), String>;
+    /// `value`: where the slider of a volume was put.
+    fn press(&self, does: Does, target: &str, value: Option<f32>) -> Result<(), String>;
     /// Content and type of a file of the interface.
     fn file(&self, path: &str) -> Option<(Vec<u8>, String)>;
+    /// Picture of a button of the grid.
+    fn image(&self, name: &str) -> Option<Vec<u8>>;
 }
 
 pub struct Server {
@@ -217,6 +264,7 @@ fn router(page: Page) -> Router {
         )
         .route("/api/login", post(login))
         .route("/api/grid", get(grid))
+        .route("/api/image/{name}", get(image))
         .route("/api/press", post(press))
         .layer(DefaultBodyLimit::max(4096))
         .layer(from_fn(headers))
@@ -321,10 +369,21 @@ async fn grid(State(p): State<Page>, h: HeaderMap) -> Response {
     Json(p.host.grid()).into_response()
 }
 
+async fn image(State(p): State<Page>, h: HeaderMap, Path(name): Path<String>) -> Response {
+    if !our_address(&h) || !known(&p, &h) {
+        return refuse(StatusCode::UNAUTHORIZED, "code demandé");
+    }
+    match p.host.image(&name) {
+        Some(data) => ([(header::CONTENT_TYPE, "image/webp")], data).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 #[derive(Deserialize)]
 struct Press {
     does: Does,
     target: String,
+    value: Option<f32>,
 }
 
 async fn press(State(p): State<Page>, h: HeaderMap, Json(b): Json<Press>) -> Response {
@@ -332,7 +391,7 @@ async fn press(State(p): State<Page>, h: HeaderMap, Json(b): Json<Press>) -> Res
         return refuse(StatusCode::UNAUTHORIZED, "code demandé");
     }
     // Reading a sound takes a moment: not on the thread that answers everybody.
-    let done = tokio::task::spawn_blocking(move || p.host.press(b.does, &b.target)).await;
+    let done = tokio::task::spawn_blocking(move || p.host.press(b.does, &b.target, b.value)).await;
     match done.unwrap_or_else(|e| Err(e.to_string())) {
         Ok(()) => Json(json!({})).into_response(),
         Err(e) => refuse(StatusCode::CONFLICT, e),
@@ -352,6 +411,7 @@ mod tests {
             color: "#112233".into(),
             does,
             target: target.into(),
+            image: None,
         }
     }
 
@@ -372,14 +432,38 @@ mod tests {
                 button(0, 1, Does::Sound, "gone"),
                 button(0, 2, Does::Stop, ""),
                 button(1, 0, Does::Voice, "Robot"),
+                button(2, 0, Does::Block, "gain:1"),
                 red,
             ],
             ..Default::default()
         };
         t.clean(&sounds);
         let left: Vec<_> = t.buttons.iter().map(|b| b.label(&sounds)).collect();
-        assert_eq!(left, [Some("Bravo"), Some("Robot")]);
+        assert_eq!(left, [Some("Bravo"), Some("Robot"), None]);
         assert_eq!((t.rows, t.cols), (MAX_SIDE, 2));
+    }
+
+    #[test]
+    fn pictures_are_checked_and_those_no_longer_shown_go_away() {
+        let dir = std::env::temp_dir().join(format!("cascadio-images-{}", std::process::id()));
+        assert!(save_image(&dir, b"<svg onload=x>").is_err());
+        let [kept, gone] =
+            [b"RIFF0000WEBP1", b"RIFF0000WEBP2"].map(|d| save_image(&dir, d).unwrap());
+        std::fs::write(dir.join("autre.webp"), "x").unwrap();
+        let mut b = button(0, 0, Does::Stop, "");
+        b.image = Some(kept.clone());
+        sweep_images(&dir, &[b.clone()]);
+        assert!(image_path(&dir, &kept).unwrap().exists() && dir.join("autre.webp").exists());
+        assert!(!image_path(&dir, &gone).unwrap().exists());
+        assert!(image_path(&dir, r"..\config").is_none());
+        b.image = Some("../x".into());
+        let mut t = Tablet {
+            buttons: vec![b],
+            ..Default::default()
+        };
+        t.clean(&[]);
+        assert!(t.buttons[0].image.is_none());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     struct Fake(Mutex<Vec<String>>);
@@ -387,12 +471,15 @@ mod tests {
         fn grid(&self) -> Value {
             json!({ "rows": 3 })
         }
-        fn press(&self, _: Does, target: &str) -> Result<(), String> {
+        fn press(&self, _: Does, target: &str, _: Option<f32>) -> Result<(), String> {
             self.0.lock().unwrap().push(target.into());
             Ok(())
         }
         fn file(&self, path: &str) -> Option<(Vec<u8>, String)> {
             (path == "tablet.html").then(|| (b"<page>".into(), "text/html".into()))
+        }
+        fn image(&self, name: &str) -> Option<Vec<u8>> {
+            (name == "mine").then(|| b"<image>".into())
         }
     }
 
@@ -436,6 +523,9 @@ mod tests {
         let cookie = format!("Cookie: a=b; cascadio={}\r\n", token.unwrap());
 
         assert_eq!(status(&ask("GET /api/grid", &own, &cookie, "")), "200");
+        assert_eq!(status(&ask("GET /api/image/mine", &own, "", "")), "401");
+        assert!(ask("GET /api/image/mine", &own, &cookie, "").contains("<image>"));
+        assert_eq!(status(&ask("GET /api/image/x", &own, &cookie, "")), "404");
         let elsewhere = format!("{cookie}Origin: http://ailleurs.example\r\n");
         let named = ask("GET /api/grid", "ailleurs.example", &cookie, "");
         assert_eq!(status(&named), "401");

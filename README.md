@@ -67,6 +67,7 @@ Pour envoyer du son dans OBS, clique sur « Créer la sortie stream ». Cascadio
 | Volume | Monter ou baisser le son à cet endroit |
 | Gauche / droite | Placer le son dans l'espace, régler chaque côté |
 | Égaliseur | Un curseur « Basses », et dix bandes de 32 Hz à 16 kHz |
+| Sélecteur | Brancher deux micros (ou plus) et choisir lequel passe |
 | Anti-bruit | Garder la voix, enlever ventilateur et clavier (RNNoise) |
 | Porte de bruit | Couper le micro quand tu ne parles pas |
 | Compresseur, limiteur | Rapprocher sons forts et faibles, fixer un plafond |
@@ -85,13 +86,13 @@ Le bouton **Voix** place le modificateur entre ton micro et ses sorties, puis ch
 
 ### Tablette et téléphone
 
-Le bouton **Tablette** ouvre une page où tu composes un écran de boutons : sons, voix et « Tout arrêter ». Coche « Ouvrir la page tablette », puis scanne le QR code avec ta tablette ou ton téléphone, sur le même Wi-Fi. Tu peux aussi taper l'adresse et le code à 5 chiffres. Rien à installer sur la tablette, qui reste connectée 30 jours.
+Le bouton **Tablette** ouvre une page où tu composes un écran de boutons : sons, voix et « Tout arrêter ». Coche « Ouvrir la page tablette », puis scanne le QR code avec ta tablette ou ton téléphone, sur le même Wi-Fi. Tu peux aussi taper l'adresse et le code à 5 chiffres. Rien à installer sur la tablette, qui reste connectée 30 jours. Chaque bouton se déplace à la souris, et peut avoir sa couleur et sa photo. Les blocs de ton schéma se posent aussi sur la tablette : un volume devient un curseur, un sélecteur change de micro, un autre effet s'active ou se coupe. Un double-clic sur le nom d'un bloc le renomme.
 
 La première fois, Windows demande l'autorisation de passer le pare-feu : accepte pour les **réseaux privés**.
 
 ### Appareils audio
 
-En bas, **Gérer les appareils** active ou désactive les sorties et les micros de Windows. Un appareil décoché disparaît de toutes les applications, jusqu'à ce que tu le recoches.
+En bas, **Gérer les appareils** active ou désactive les sorties et les micros de Windows. Un appareil décoché disparaît de toutes les applications, jusqu'à ce que tu le recoches. Le bouton micro d'un bloc le coupe dans tout Windows, sans le désactiver.
 
 Un clic droit sur une sortie ou un micro, en haut, en bas ou sur la table, permet d'en faire l'appareil **par défaut de Windows**.
 

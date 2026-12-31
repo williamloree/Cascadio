@@ -35,6 +35,8 @@ pub enum Kind {
     Delay,
     Reverb,
     Voice,
+    /// Lets one of its inputs through: the block whose id is in `key`, else the first one.
+    Switch,
 }
 
 /// Name, minimum, maximum, default. Same table as `src/effects.ts`.
@@ -55,7 +57,7 @@ impl Kind {
             Kind::Mic => &[("volume", 0.0, 2.0, 1.0)],
             // Half by default: these sounds are often recorded very loud.
             Kind::Sounds => &[("volume", 0.0, 2.0, 0.5)],
-            Kind::Output | Kind::Record | Kind::Denoise => &[],
+            Kind::Output | Kind::Record | Kind::Denoise | Kind::Switch => &[],
             Kind::Gain => &[("level", -60.0, 24.0, 0.0)],
             Kind::Balance => &[
                 ("position", -100.0, 100.0, 0.0),
@@ -115,7 +117,8 @@ impl Kind {
 pub struct Node {
     pub id: String,
     pub kind: Kind,
-    /// Lowercase executable name for an app, Windows device id for a device, else empty.
+    /// Lowercase executable name for an app, Windows device id for a device, chosen block for a
+    /// switch, else empty.
     pub key: String,
     /// Shown while the app is closed or the device unplugged.
     pub name: String,
@@ -163,6 +166,53 @@ pub struct Graph {
 impl Graph {
     pub fn node(&self, id: &str) -> Option<&Node> {
         self.nodes.iter().find(|n| n.id == id)
+    }
+
+    /// Blocks that feed this one, in the order of their cables.
+    pub fn inputs(&self, id: &str) -> Vec<&str> {
+        let mut all: Vec<&str> = vec![];
+        for l in self.links.iter().filter(|l| l.to == id) {
+            if !all.contains(&l.from.as_str()) {
+                all.push(&l.from);
+            }
+        }
+        all
+    }
+
+    /// What a switch lets through: the first input when the chosen one is gone.
+    pub fn chosen(&self, switch: &Node) -> Option<&str> {
+        let all = self.inputs(&switch.id);
+        let key = all.iter().find(|i| **i == switch.key);
+        key.or(all.first()).copied()
+    }
+
+    /// A press on the tablet: a volume is set, a switch goes to its next input, any other effect
+    /// is left out or put back.
+    pub fn press(&mut self, id: &str, value: Option<f32>) -> Result<(), String> {
+        let gone = "ce bloc n'est pas dans le schéma ouvert";
+        let node = self.node(id).ok_or(gone)?;
+        let kind = node.kind;
+        let next = (kind == Kind::Switch).then(|| {
+            let all = self.inputs(id);
+            let now = self.chosen(node);
+            let i = all
+                .iter()
+                .position(|x| Some(*x) == now)
+                .map_or(0, |i| i + 1);
+            all.get(i).or(all.first()).map(|s| s.to_string())
+        });
+        let node = self.nodes.iter_mut().find(|n| n.id == id).ok_or(gone)?;
+        if kind.is_source() || kind.is_sink() {
+            return Err("ce bloc ne se commande pas d'ici".into());
+        } else if let Some(next) = next {
+            node.key = next.ok_or("rien n'est branché sur ce sélecteur")?;
+        } else if let (Kind::Gain, Some(v)) = (kind, value) {
+            let (name, min, max, _) = kind.params()[0];
+            node.params.insert(name.into(), v.clamp(min, max));
+        } else {
+            node.off = !node.off;
+        }
+        Ok(())
     }
 
     fn upgrade(&mut self) {
@@ -417,6 +467,37 @@ pub mod tests {
             g.nodes[1].params.insert(name.into(), v);
             assert!(g.check().is_err());
         }
+    }
+
+    #[test]
+    fn the_tablet_sets_a_volume_changes_a_switch_and_leaves_an_effect_out() {
+        let nodes = [
+            ("a", Kind::Mic),
+            ("b", Kind::Mic),
+            ("s", Kind::Switch),
+            ("g", Kind::Gain),
+            ("e", Kind::Eq),
+        ];
+        let mut g = Graph {
+            nodes: nodes.map(|(id, k)| node(id, k)).into(),
+            links: [("a", "s"), ("b", "s")]
+                .iter()
+                .flat_map(|(f, t)| stereo(f, t))
+                .collect(),
+        };
+        let chosen = |g: &Graph| g.chosen(g.node("s").unwrap()).unwrap().to_string();
+        assert_eq!(chosen(&g), "a");
+        g.press("s", None).unwrap();
+        assert_eq!(chosen(&g), "b");
+        g.press("s", None).unwrap();
+        assert_eq!(chosen(&g), "a");
+        g.press("g", Some(900.0)).unwrap();
+        g.press("e", None).unwrap();
+        assert_eq!(g.node("g").unwrap().param("level"), 24.0);
+        assert!(g.node("e").unwrap().off && !g.node("g").unwrap().off);
+        assert!(g.press("a", None).is_err() && g.press("gone", None).is_err());
+        g.links.clear();
+        assert!(g.press("s", None).is_err() && g.check().is_ok());
     }
 
     #[test]

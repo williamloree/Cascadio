@@ -1,5 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { FolderOpen, Menu, Minus, Music, Plus, Speech, Square, Tablet, Trash2, X } from "lucide-react";
+import { FolderOpen, Menu, Minus, Music, Plus, RefreshCw, Speech, Square, Tablet, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DEMO, call, run, useLive, type useCascadio } from "./api";
 import { clock } from "./parts";
@@ -131,8 +131,31 @@ function AppMenu({ version }: { version: string }) {
           Lancer avec Windows
         </label>
         <button className="menu-item" onClick={() => run("open_recordings")}><FolderOpen size={16} />Ouvrir les enregistrements</button>
+        <UpdateButton />
         <p className="px-3 py-2 text-xs text-coal2">Version {version}, mises à jour automatiques</p>
       </div>
+    </>
+  );
+}
+
+function UpdateButton() {
+  const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState("");
+  const [said, setSaid] = useState("");
+  const check = () => {
+    setBusy(true);
+    setSaid("Recherche…");
+    call<string | null>("check_update")
+      .then((tag) => { setReady(tag ?? ""); setSaid(tag ? `Version ${tag.replace("v", "")} installée.` : "Tu as la dernière version."); },
+        (e) => setSaid(String(e)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <>
+      {ready
+        ? <button className="menu-item !bg-amber" onClick={() => run("restart")}><RefreshCw size={16} />Redémarrer pour l'utiliser</button>
+        : <button className="menu-item" disabled={busy} onClick={check}><RefreshCw size={16} />Chercher une mise à jour</button>}
+      <p role="status" className="max-w-60 px-3 text-xs empty:hidden">{said}</p>
     </>
   );
 }

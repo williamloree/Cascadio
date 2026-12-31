@@ -107,6 +107,16 @@ export function reaches(g: Graph, from: string, to: string): boolean {
   return from !== to && seen.has(to);
 }
 
+/** What enters a block, named after where the sound comes from. */
+export function inputsOf(g: Graph, id: string): { id: string; name: string }[] {
+  const into = [...new Set(g.links.filter((l) => l.to === id).map((l) => l.from))];
+  return into.map((from) => {
+    const sources = g.nodes.filter((n) => isSource(n.kind) && (n.id === from || reaches(g, n.id, from)));
+    const names = sources.length ? sources : g.nodes.filter((n) => n.id === from);
+    return { id: from, name: names.map((n) => splitName(n.name)[0]).join(" + ") };
+  });
+}
+
 export function canConnect(g: Graph, from: string, to: string): boolean {
   const kind = (id: string) => g.nodes.find((n) => n.id === id)?.kind;
   const [a, b] = [kind(from), kind(to)];

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ink } from "./tablet";
 
 type Place = { row: number; col: number };
 
@@ -20,4 +21,18 @@ export function Pad<B extends Place>({ rows, cols, buttons, cell }: {
   );
 }
 
-export const FACE = "grid size-full place-items-center overflow-hidden rounded-lg p-1.5 text-center leading-tight text-white";
+/** What a button looks like; `className` holds what changes when it is chosen or pressed. */
+export const face = (color: string, className = "") => ({
+  style: { background: color, color: ink(color) },
+  className: `relative grid size-full place-items-center overflow-hidden rounded-lg p-1.5 text-center leading-tight ${className}`,
+});
+
+export function Face({ src, label, icon }: { src?: string | null; label: string; icon?: ReactNode }) {
+  if (!src) return <span className="grid max-w-full justify-items-center gap-1">{icon}<span className="line-clamp-3 max-w-full break-words">{label}</span></span>;
+  return (
+    <>
+      <img src={src} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />
+      <span className="absolute inset-x-0 bottom-0 truncate bg-black/65 px-1.5 py-1 text-white">{label}</span>
+    </>
+  );
+}

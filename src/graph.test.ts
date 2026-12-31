@@ -2,7 +2,7 @@ import rust from "../src-tauri/src/model.rs?raw";
 import { expect, test } from "vitest";
 import { EFFECTS } from "./effects";
 import {
-  addNode, canConnect, connect, cleaned, insertAfter, insertEffect, linkId, linked, pairOf, reaches, removeNodes, splitName, toggleLink,
+  addNode, canConnect, connect, cleaned, insertAfter, insertEffect, inputsOf, linkId, linked, pairOf, reaches, removeNodes, splitName, toggleLink,
 } from "./graph";
 import type { Graph } from "./types";
 
@@ -44,6 +44,13 @@ test("a voice changer takes everything that left the microphone", () => {
   expect(reaches(v, "voice:1", out) && reaches(v, "voice:1", "output:o2")).toBe(true);
   expect(cleaned(g, mic)).toBe(mic);
   expect(cleaned(insertEffect(g, "denoise", "Anti-bruit", mic, out), mic)).toBe("denoise:1");
+});
+
+test("a switch names its inputs after the sources, even through an effect", () => {
+  const two = addNode(addNode(addNode(base, "mic", "a", "Micro A"), "mic", "b", "Micro B"), "switch", "", "Sélecteur");
+  const g = insertEffect(toggleLink(toggleLink(two, "mic:a", "switch:1"), "mic:b", "switch:1"), "denoise", "Anti-bruit", "mic:b", "switch:1");
+  expect(inputsOf(g, "switch:1")).toEqual([{ id: "mic:a", name: "Micro A" }, { id: "denoise:1", name: "Micro B" }]);
+  expect(inputsOf(two, "switch:1")).toEqual([]);
 });
 
 test("a loop or a cable in the wrong direction is refused", () => {

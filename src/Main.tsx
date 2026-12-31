@@ -9,7 +9,7 @@ import { Block, Cable, EditContext, type BlockNode } from "./blocks";
 import { CableDialog } from "./CableDialog";
 import { DevicesDialog } from "./DevicesDialog";
 import { effect } from "./effects";
-import { addNode, canConnect, connect, insertEffect, linkId, pairOf, patchNode, reaches, removeNodes } from "./graph";
+import { addNode, canConnect, connect, inputsOf, insertEffect, linkId, pairOf, patchNode, reaches, removeNodes } from "./graph";
 import { Problem } from "./parts";
 import { DRAG, Effects, Outputs, Sources, type Item } from "./Shelves";
 import { SoundPanel } from "./SoundPanel";
@@ -97,6 +97,7 @@ function Editor({ settings, setGraph, undo, redo, savedAt, panel, onCable, onDev
   const edit = useMemo(() => ({
     patch: (id: string, patch: Partial<GraphNode>, tag: string) => setGraph(patchNode(graph, id, patch), tag),
     remove: (id: string) => setGraph(removeNodes(graph, [id])),
+    inputs: (id: string) => inputsOf(graph, id),
   }), [graph, setGraph]);
 
   const onNodesChange = (changes: NodeChange<BlockNode>[]) => {

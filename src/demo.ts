@@ -19,7 +19,8 @@ export const demoState: State = {
     out("stream", "CABLE Input (VB-Audio Virtual Cable)", 0.4, { stream: true }),
     out("screen", "HP 25mx (NVIDIA High Definition Audio)", 0),
   ],
-  mics: [{ id: "mic", name: "Microphone (Logitech PRO X Wireless Gaming Headset)", level: both(0.1), default: true }],
+  mics: [{ id: "mic", name: "Microphone (Logitech PRO X Wireless Gaming Headset)", level: both(0.1), default: true, muted: false },
+    { id: "mic2", name: "Réseau de microphones (PC-LM1E Audio)", level: both(0.2), default: false, muted: true }],
   levels: { "denoise:1": both(0.1), "compressor:1": both(0.25), "balance:1": [0.02, 0.3], "record:1": both(0.2) },
   recording: { "record:1": 83 },
   metrics: { uptime: 754, latency: 52, lost: 0, cpu: 0.6, mixers: 2 },
@@ -36,6 +37,7 @@ export const demoSettings: Settings = {
     on: true, rows: 3, cols: 4, buttons: [
       { row: 0, col: 0, color: "#2f6fd0", does: "sound", target: "Applaudissements" }, { row: 0, col: 1, color: "#b23b36", does: "sound", target: "Klaxon" },
       { row: 1, col: 0, color: "#7a4fc0", does: "voice", target: "Robot" }, { row: 2, col: 3, color: "#46586b", does: "stop", target: "" },
+      { row: 1, col: 1, color: "#1f7a80", does: "block", target: "compressor:1" },
     ],
   },
   voices: [
@@ -48,6 +50,8 @@ export const demoSettings: Settings = {
       node("app", "chrome.exe", "Google Chrome", 0, 0),
       node("app", "rocketleague.exe", "Rocket League", 290, 0),
       node("mic", "mic", "Microphone (Logitech PRO X Wireless Gaming Headset)", 700, 0),
+      node("mic", "mic2", "Réseau de microphones (PC-LM1E Audio)", 980, 0),
+      node("switch", "1", "Sélecteur", 980, 330),
       node("balance", "1", "Gauche / droite", 0, 215, { position: 60 }),
       node("denoise", "1", "Anti-bruit", 700, 170),
       node("compressor", "1", "Compresseur", 700, 320),
@@ -60,7 +64,7 @@ export const demoSettings: Settings = {
       ...wire("app:chrome.exe", "balance:1"), ...wire("balance:1", "output:speaker"),
       ...wire("app:rocketleague.exe", "output:headset"), ...wire("app:rocketleague.exe", "output:stream"),
       ...wire("mic:mic", "denoise:1"), ...wire("denoise:1", "compressor:1"),
-      ...wire("compressor:1", "output:stream"), ...wire("compressor:1", "record:1"),
+      ...wire("compressor:1", "output:stream"), ...wire("compressor:1", "switch:1"), ...wire("mic:mic2", "switch:1"), ...wire("switch:1", "record:1"),
     ],
   },
 };
