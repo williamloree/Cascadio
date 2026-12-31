@@ -164,6 +164,8 @@ function EffectBlock({ node }: { node: GraphNode }) {
   return (
     <Module node={node} width={eq ? "w-80" : "w-64"} title={fx.label} dim={node.off} action={power} icon={<fx.icon size={20} className="shrink-0" aria-hidden />}
       detail={fx.params.length ? undefined : "Garde la voix, enlève le bruit"}>
+      {eq && <Fader label="Basses" value={node.params["64"] ?? 0} min={-12} max={12} step={0.5} def={0} format={(v) => `${v > 0 ? "+" : ""}${String(v).replace(".", ",")} dB`}
+        onChange={(v) => patch(node.id, { params: { ...node.params, 32: v, 64: v, 125: v / 2 } }, `${node.id}.bass`)} />}
       {controls.length > 0 && <div className={`flex ${eq ? "justify-between" : "flex-wrap justify-center gap-x-1 gap-y-2"}`}>{controls}</div>}
       <div className="relative h-3 [&>.groove]:!inset-0 [&>.groove]:!py-0.5 fader"><Levels level={level} /></div>
     </Module>

@@ -42,13 +42,14 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm tauri build --no-bundle
       - working-directory: src-tauri
         run: cargo fmt --check
       - working-directory: src-tauri
         run: cargo clippy --all-targets --release -- -D warnings
       - working-directory: src-tauri
         run: cargo test --release
+      # En dernier : cargo test réécrit cascadio.exe en version de développement, sans l'interface.
+      - run: pnpm tauri build --no-bundle
 
       - name: Version et empreinte
         id: v

@@ -66,7 +66,7 @@ Pour envoyer du son dans OBS, clique sur « Créer la sortie stream ». Cascadio
 |---|---|
 | Volume | Monter ou baisser le son à cet endroit |
 | Gauche / droite | Placer le son dans l'espace, régler chaque côté |
-| Égaliseur | Dix bandes, de 32 Hz à 16 kHz |
+| Égaliseur | Un curseur « Basses », et dix bandes de 32 Hz à 16 kHz |
 | Anti-bruit | Garder la voix, enlever ventilateur et clavier (RNNoise) |
 | Porte de bruit | Couper le micro quand tu ne parles pas |
 | Compresseur, limiteur | Rapprocher sons forts et faibles, fixer un plafond |
