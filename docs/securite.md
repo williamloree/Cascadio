@@ -3,7 +3,7 @@
 Revue de toute l'application le 30/12/2026 (version 0.2.0), faite par Claude, sans auditeur extérieur.
 
 ## Ce que Cascadio peut faire
-Lire le son des applications reliées et des micros placés sur le schéma, changer les volumes et les sorties, écrire dans `Musique\Cascadio` et dans son dossier de réglages. Il ne demande pas les droits administrateur. Il n'envoie rien : ses seules connexions vont vers GitHub (mises à jour), vb-audio.com et myinstants.com (sur clic).
+Lire le son des applications reliées et des micros placés sur le schéma, changer les volumes et les sorties, écrire dans `Musique\Cascadio` et dans son dossier de réglages. Il ne demande pas les droits administrateur. Il n'envoie rien : ses seules connexions vont vers GitHub (mises à jour), vb-audio.com et myinstants.com (sur clic), youtube.com (vidéo envoyée par un téléphone).
 
 ## Corrigé pendant la revue
 | Gravité | Problème | Correction |
@@ -20,10 +20,12 @@ Lire le son des applications reliées et des micros placés sur le schéma, chan
 - Aucun chemin de fichier ne vient de la page.
 - Soundboard (ajoutée le 31/12/2026, hors de la revue du 30/12) : seuls les fichiers de `myinstants.com/media/sounds/` sont téléchargés, 10 Mo et 2 minutes au plus, décodés en Rust avant d'être gardés, sous un nom calculé par Cascadio.
 - Page tablette (ajoutée le 31/12/2026, hors de la revue du 30/12) : éteinte tant qu'on ne l'active pas. Code à 5 chiffres, 5 essais par adresse puis attente croissante, blocage après 50 erreurs en une heure. Session de 30 jours, gardée hachée. Les autres sites sont refusés (`Host` et `Origin` vérifiés). Un appareil connecté ne peut appuyer que sur les boutons placés sur l'écran.
+- Bloc YouTube (ajouté le 31/12/2026, hors de la revue du 30/12) : rien n'est ouvert tant qu'il n'est pas sur la table. Un appareil du réseau ne peut faire ouvrir que la page télé de `www.youtube.com`, jamais une autre adresse. Les sites web sont refusés (`Host` et `Origin` vérifiés). La fenêtre a son propre dossier de données et aucun droit sur Cascadio.
 - VB-CABLE : HTTPS et empreinte SHA-256 fixée dans le programme.
 - Dépendances : aucune faille connue le 30/12/2026 (`pnpm audit`, base OSV pour Rust). Trois composants signalés « non maintenus » servent à Linux, pas à l'exe Windows.
 
 ## Risques acceptés
+- Tant que le bloc YouTube est sur la table, tout appareil du même réseau peut lancer une vidéo, sans code : c'est le fonctionnement de « Caster » sur les télés.
 - La page tablette est en HTTP : sur un Wi-Fi écouté, le code et la session peuvent être lus. Ils ne donnent accès qu'aux boutons placés.
 - Un programme malveillant déjà lancé sur ta session peut modifier les réglages, l'exe, ou échanger l'installateur de VB-CABLE juste avant la question de Windows. Il a déjà les mêmes droits que toi.
 - L'exe n'a pas de certificat Microsoft : SmartScreen avertit au premier lancement.

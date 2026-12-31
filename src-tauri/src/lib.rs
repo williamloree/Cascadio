@@ -1,5 +1,6 @@
 mod auth;
 pub mod cable;
+mod cast;
 pub mod dsp;
 pub mod engine;
 pub mod mixer;
@@ -32,6 +33,7 @@ struct Ctx {
     tx: Mutex<Sender<Cmd>>,
     engine: Mutex<Option<JoinHandle<()>>>,
     tablet: tablet::Server,
+    cast: cast::Server,
     /// When the small window last hid itself, in ms.
     mini_hidden: AtomicU64,
     /// Restarting on a new version: the apps keep their outputs meanwhile.
@@ -55,6 +57,12 @@ impl Ctx {
     fn images_dir(&self) -> std::path::PathBuf {
         self.shared.path.with_file_name("images")
     }
+}
+
+/// Name of this PC on the phones, while the YouTube block is in use.
+fn cast_name(c: &Config) -> Option<String> {
+    let block = c.graph.nodes.iter().find(|n| n.kind == Kind::Cast);
+    block.filter(|_| c.enabled).map(|n| n.name.clone())
 }
 
 #[derive(Clone, Serialize)]
@@ -91,11 +99,11 @@ fn update(
     from: Option<&str>,
     change: impl FnOnce(&mut Config) -> Result<(), String>,
 ) -> Result<(), String> {
-    let settings = {
+    let (settings, cast) = {
         let mut c = ctx.shared.config.lock().unwrap();
         change(&mut c)?;
         c.save(&ctx.shared.path)?;
-        Settings::from(&*c)
+        (Settings::from(&*c), cast_name(&c))
     };
     ctx.send(Cmd::Apply);
     // The window that made the change already shows it, and may have moved on since.
@@ -107,7 +115,7 @@ fn update(
         app.emit_to(label, "settings", &settings)
             .map_err(|e| e.to_string())?;
     }
-    Ok(())
+    ctx.cast.set(cast.as_deref())
 }
 
 #[tauri::command]
@@ -639,6 +647,7 @@ pub fn run() {
             app.manage(Ctx {
                 shared,
                 tablet,
+                cast: cast::Server::new(app.handle().clone()),
                 tx: Mutex::new(tx),
                 engine: Mutex::new(Some(engine)),
                 mini_hidden: AtomicU64::new(0),
@@ -652,6 +661,10 @@ pub fn run() {
             let on_tablet = Arc::new(OnTablet(app.handle().clone()));
             if tablet_on && let Err(e) = app.state::<Ctx>().tablet.start(on_tablet) {
                 eprintln!("tablet page: {e}");
+            }
+            let name = cast_name(&ctx.shared.config.lock().unwrap());
+            if let Err(e) = ctx.cast.set(name.as_deref()) {
+                eprintln!("{e}");
             }
             // Only now: the pages call commands that need `Ctx` as soon as they load.
             for w in app.config().app.windows.clone() {
@@ -669,7 +682,8 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|w, e| match e {
-            WindowEvent::CloseRequested { api, .. } => {
+            // Closing the video stops it.
+            WindowEvent::CloseRequested { api, .. } if w.label() != cast::WINDOW => {
                 api.prevent_close();
                 let _ = w.hide();
             }

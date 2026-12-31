@@ -1,5 +1,5 @@
 import { BaseEdge, Handle, Position, getBezierPath, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
-import { Circle, Disc3, FolderOpen, Headphones, Mic, MicOff, Music, Pencil, Radio, Split, Square, Volume2, VolumeX, X } from "lucide-react";
+import { Cast, Circle, Disc3, FolderOpen, Headphones, Mic, MicOff, Music, Pencil, Radio, Split, Square, Volume2, VolumeX, X } from "lucide-react";
 import { createContext, useCallback, useContext, useState } from "react";
 import { run, useLive } from "./api";
 import { effect, type Param } from "./effects";
@@ -32,6 +32,7 @@ function Module(p: {
   const [name, setName] = useState<string | null>(null);
   const { kind, id } = p.node;
   const fx = !isSource(kind) && !isSink(kind);
+  const renames = fx || kind === "cast";
   return (
     <div className={`module group ${fx ? "effect" : ""} ${p.width} px-3.5 ${isSource(kind) ? "pt-3" : "pt-5"} ${isSink(kind) ? "pb-3" : "pb-5"}`}>
       {!isSource(kind) && <Jacks type="target" />}
@@ -39,14 +40,14 @@ function Module(p: {
         {p.icon}
         <div className="min-w-0 flex-1 leading-tight">
           {name === null
-            ? <p className="truncate text-[15px]" title={p.title} onDoubleClick={() => fx && setName(p.title)}>{p.title}</p>
+            ? <p className="truncate text-[15px]" title={p.title} onDoubleClick={() => renames && setName(p.title)}>{p.title}</p>
             : <input autoFocus aria-label="Nom du bloc" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()}
-                onBlur={() => { patch(id, { name: name.trim() || effect(kind)!.label }, ""); setName(null); }}
+                onBlur={() => { patch(id, { name: name.trim() || (effect(kind)?.label ?? "Cascadio") }, ""); setName(null); }}
                 onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setName(null); }}
                 className="nodrag w-full rounded bg-well px-1.5 text-[15px] text-cream" />}
           {p.detail && <p className="soft truncate text-xs" title={p.detail}>{p.detail}</p>}
         </div>
-        {fx && name === null && <button className="nodrag soft -mr-2 grid size-6 shrink-0 place-items-center rounded opacity-0 hover:!opacity-100 focus-visible:opacity-100 group-hover:opacity-70"
+        {renames && name === null && <button className="nodrag soft -mr-2 grid size-6 shrink-0 place-items-center rounded opacity-0 hover:!opacity-100 focus-visible:opacity-100 group-hover:opacity-70"
           aria-label={`Renommer ${p.title}`} title="Renommer" onClick={() => setName(p.title)}><Pencil size={13} /></button>}
         <button className="nodrag soft -mr-1.5 grid size-6 place-items-center rounded opacity-0 hover:!opacity-100 focus-visible:opacity-100 group-hover:opacity-70"
           aria-label={`Retirer ${p.title}`} title="Retirer du schéma" onClick={() => remove(id)}><X size={15} /></button>
@@ -118,6 +119,19 @@ function SoundsBlock({ node }: { node: GraphNode }) {
   return (
     <Module node={node} width="w-60" title="Soundboard" detail="Sons à lancer d'un clic" icon={<Music size={24} aria-hidden />}>
       <Fader label="Volume" {...percent} max={200} def={50} value={(node.params.volume ?? 0.5) * 100} level={level}
+        onChange={(v) => patch(node.id, { params: { ...node.params, volume: v / 100 } }, `${node.id}.volume`)} />
+    </Module>
+  );
+}
+
+/** Being on the table is what makes this PC visible on the phones, under the name of the block. */
+function CastBlock({ node }: { node: GraphNode }) {
+  const { patch } = useContext(EditContext);
+  const level = useCallback((s: State) => s.levels[node.id], [node.id]);
+  return (
+    <Module node={node} width="w-60" title={node.name} detail="YouTube du téléphone" icon={<Cast size={24} aria-hidden />}>
+      <p className="soft text-xs">Dans l'appli YouTube, touche Caster puis choisis « {node.name} ». Même Wi-Fi que ce PC.</p>
+      <Fader label="Volume" {...percent} max={200} value={(node.params.volume ?? 1) * 100} level={level}
         onChange={(v) => patch(node.id, { params: { ...node.params, volume: v / 100 } }, `${node.id}.volume`)} />
     </Module>
   );
@@ -224,6 +238,7 @@ export function Block({ data: { node, streams } }: NodeProps<BlockNode>) {
   if (node.kind === "app") return <AppBlock node={node} streams={streams} />;
   if (node.kind === "mic") return <DeviceMenu id={node.key}><MicBlock node={node} /></DeviceMenu>;
   if (node.kind === "sounds") return <SoundsBlock node={node} />;
+  if (node.kind === "cast") return <CastBlock node={node} />;
   if (node.kind === "output") return <DeviceMenu id={node.key}><OutputBlock node={node} /></DeviceMenu>;
   if (node.kind === "record") return <RecordBlock node={node} />;
   if (node.kind === "switch") return <SwitchBlock node={node} />;

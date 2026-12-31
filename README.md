@@ -90,6 +90,12 @@ Le bouton **Tablette** ouvre une page où tu composes un écran de boutons : son
 
 La première fois, Windows demande l'autorisation de passer le pare-feu : accepte pour les **réseaux privés**.
 
+### YouTube depuis le téléphone
+
+En haut, clique sur **YouTube du téléphone** : le bloc se pose sur la table, et ton PC apparaît dans l'appli YouTube, sous **Caster**. Relie le bloc à une sortie, comme une application, avec des effets si tu veux. La vidéo s'ouvre dans une petite fenêtre, et le téléphone la commande. Un double-clic sur le nom du bloc change le nom vu par les téléphones.
+
+Le téléphone et le PC doivent être sur le même réseau. Tant que le bloc est sur la table, toute personne de ce réseau peut lancer une vidéo : retire le bloc pour disparaître de la liste. Cette fonction dépend de YouTube, qui peut la changer sans prévenir.
+
 ### Appareils audio
 
 En bas, **Gérer les appareils** active ou désactive les sorties et les micros de Windows. Un appareil décoché disparaît de toutes les applications, jusqu'à ce que tu le recoches. Le bouton micro d'un bloc le coupe dans tout Windows, sans le désactiver.
@@ -125,6 +131,7 @@ Le déplacement passe par une interface de Windows que Microsoft ne documente pa
 | `src-tauri/src/voice.rs` | Le modificateur de voix et ses préréglages |
 | `src-tauri/src/sounds.rs` | La soundboard et la recherche sur Myinstants |
 | `src-tauri/src/tablet.rs`, `auth.rs` | La page tablette, son serveur et son code d'accès |
+| `src-tauri/src/cast.rs` | Le PC dans la liste « Caster » de YouTube |
 | `src-tauri/src/mixer.rs` | Capture, mélange, lecture et fichiers WAV |
 | `src-tauri/src/engine.rs` | Applique le plan et rend tout à l'arrêt |
 | `src-tauri/src/win.rs` | Les appels à Windows |
@@ -153,7 +160,7 @@ Pour publier une version : augmenter `version` dans `src-tauri/Cargo.toml` et `p
 
 - **Lu** : le son des applications et des micros posés sur la table.
 - **Écrit** : `%APPDATA%\fr.williamloree.cascadio\config.json`, les sons ajoutés dans le dossier `sounds` voisin, les enregistrements dans `Musique\Cascadio`, et l'exe lui-même lors d'une mise à jour.
-- **Réseau** : GitHub pour les mises à jour, vb-audio.com seulement si tu demandes la sortie stream, et myinstants.com seulement quand tu cherches ou ajoutes un son. La page tablette, éteinte au départ, ouvre un port (4680 à 4689) sur ton réseau local. Aucune télémétrie.
+- **Réseau** : GitHub pour les mises à jour, vb-audio.com seulement si tu demandes la sortie stream, et myinstants.com seulement quand tu cherches ou ajoutes un son. La page tablette, éteinte au départ, ouvre un port (4680 à 4689) sur ton réseau local. Le bloc YouTube, absent au départ, répond aux recherches d'appareils (UDP 1900), ouvre un port (4690 à 4699) et affiche youtube.com quand un téléphone le demande. Aucune télémétrie.
 - **Droits** : aucun droit administrateur, sauf pour l'installateur de VB-CABLE, dont l'empreinte est vérifiée avant.
 
 La revue complète et les risques acceptés : [docs/securite.md](docs/securite.md).

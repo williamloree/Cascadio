@@ -1,6 +1,6 @@
 //! Keeps Windows in line with the graph, and publishes what is playing.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
@@ -11,10 +11,11 @@ use serde::Serialize;
 use windows::Win32::Media::Audio::{IMMDeviceEnumerator, IMMNotificationClient, eCapture, eRender};
 
 use crate::cable;
+use crate::cast;
 use crate::dsp::Frame;
 use crate::mixer::{Dest, Mixer};
 use crate::model::{Config, Graph};
-use crate::plan::{Plan, SILENT, World, plan};
+use crate::plan::{Plan, SILENT, World, has_ancestor, plan};
 use crate::win::{self, Device, Policy, Session};
 
 const TICK: Duration = Duration::from_millis(100);
@@ -291,6 +292,18 @@ impl Engine {
 
     fn scan_sessions(&mut self) {
         self.sessions = win::sessions(&self.outputs);
+        // Our YouTube window plays from a process that other apps also have.
+        let page = |s: &Session| exe_of(&s.path) == "msedgewebview2.exe";
+        let pages = self.sessions.iter().any(page);
+        if pages {
+            self.parents = win::parents();
+            let own = BTreeSet::from([std::process::id()]);
+            for s in self.sessions.iter_mut().filter(|s| page(s)) {
+                if has_ancestor(s.pid, &own, &self.parents) {
+                    s.path = cast::APP.into();
+                }
+            }
+        }
         let mut known = self.shared.identities.lock().unwrap();
         let mut pids: HashMap<String, HashSet<u32>> = HashMap::new();
         for s in &self.sessions {
@@ -303,11 +316,13 @@ impl Engine {
         drop(known);
         // Listing every process is slow, and only useful to tell apart those of one app.
         let several = pids.values().any(|p| p.len() > 1);
-        self.parents = if several {
-            win::parents()
-        } else {
-            HashMap::new()
-        };
+        if !pages {
+            self.parents = if several {
+                win::parents()
+            } else {
+                HashMap::new()
+            };
+        }
         self.read_volumes();
     }
 
@@ -576,7 +591,7 @@ impl Engine {
         let level = |d: &Device| d.meter.as_ref().map_or([0.0; 2], win::levels);
         let names = self.shared.identities.lock().unwrap();
         let mut apps: BTreeMap<String, AppState> = BTreeMap::new();
-        for s in &self.sessions {
+        for s in self.sessions.iter().filter(|s| s.path != cast::APP) {
             let exe = exe_of(&s.path);
             let now = win::levels(&s.meter);
             let a = apps.entry(exe.clone()).or_insert_with(|| AppState {

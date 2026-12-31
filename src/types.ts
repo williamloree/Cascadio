@@ -1,4 +1,4 @@
-export type Kind = "app" | "mic" | "sounds" | "output" | "record" | EffectKind;
+export type Kind = "app" | "mic" | "sounds" | "cast" | "output" | "record" | EffectKind;
 export type EffectKind =
   | "gain" | "balance" | "eq" | "compressor" | "limiter" | "gate" | "denoise" | "saturator" | "delay" | "reverb" | "voice" | "switch";
 /** `key`: executable, device id, or the block a switch lets through. */

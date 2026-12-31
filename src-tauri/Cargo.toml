@@ -1,6 +1,6 @@
 [package]
 name = "cascadio"
-version = "0.5.0"
+version = "0.6.0"
 description = "Choisis sur quelle sortie audio joue chaque application"
 edition = "2024"
 license = "MIT"
@@ -47,7 +47,8 @@ windows = { version = "0.62", features = [
 ] }
 symphonia = { version = "0.6", default-features = false, features = ["mp3"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
-tokio = { version = "1", features = ["net", "sync", "rt"] }
+tokio = { version = "1", features = ["net", "sync", "rt", "macros", "time"] }
+socket2 = "0.6"
 getrandom = "0.3"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 

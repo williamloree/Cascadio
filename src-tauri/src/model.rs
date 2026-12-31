@@ -22,6 +22,8 @@ pub enum Kind {
     App,
     Mic,
     Sounds,
+    /// YouTube, sent by a phone. Its name is the one shown on the phone.
+    Cast,
     Output,
     Record,
     Gain,
@@ -44,7 +46,7 @@ pub type Param = (&'static str, f32, f32, f32);
 
 impl Kind {
     pub fn is_source(self) -> bool {
-        matches!(self, Kind::App | Kind::Mic | Kind::Sounds)
+        matches!(self, Kind::App | Kind::Mic | Kind::Sounds | Kind::Cast)
     }
 
     pub fn is_sink(self) -> bool {
@@ -54,7 +56,7 @@ impl Kind {
     pub fn params(self) -> &'static [Param] {
         match self {
             Kind::App => &[("stream", 0.0, 2.0, 1.0)],
-            Kind::Mic => &[("volume", 0.0, 2.0, 1.0)],
+            Kind::Mic | Kind::Cast => &[("volume", 0.0, 2.0, 1.0)],
             // Half by default: these sounds are often recorded very loud.
             Kind::Sounds => &[("volume", 0.0, 2.0, 0.5)],
             Kind::Output | Kind::Record | Kind::Denoise | Kind::Switch => &[],

@@ -236,10 +236,13 @@ impl Server {
 
 /// Address of this PC on its network. Connecting a UDP socket sends nothing.
 /// shortcut: only the main connection, list them all if a VPN takes its place.
-fn address() -> Option<std::net::IpAddr> {
+pub fn address() -> Option<std::net::Ipv4Addr> {
     let s = UdpSocket::bind("0.0.0.0:0").ok()?;
     s.connect("192.0.2.1:9").ok()?;
-    Some(s.local_addr().ok()?.ip())
+    match s.local_addr().ok()?.ip() {
+        std::net::IpAddr::V4(ip) => Some(ip),
+        _ => None,
+    }
 }
 
 #[derive(Clone)]

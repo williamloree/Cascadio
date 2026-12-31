@@ -102,7 +102,8 @@ pub fn plan(graph: &Graph, w: &World) -> Plan {
         }
     }
     for step in out.mixes.values().flat_map(|m| &m.steps) {
-        if step.node.kind == Kind::App && !played.contains_key(&step.node.key) {
+        let app = matches!(step.node.kind, Kind::App | Kind::Cast);
+        if app && !played.contains_key(&step.node.key) {
             out.silent.insert(step.node.key.clone());
         }
     }
@@ -188,6 +189,12 @@ impl Builder<'_> {
                 }
                 gain = node.param("volume");
             }
+            // Always through the mixer: moving it would move every app with a page like ours.
+            Kind::Cast => {
+                sources = self.processes(&node.key);
+                volume = SILENT;
+                gain = node.param("volume");
+            }
             Kind::Sounds => {
                 sources = vec![Source::Sounds];
                 gain = node.param("volume");
@@ -213,7 +220,7 @@ impl Builder<'_> {
 }
 
 /// Capturing a process includes its children: capturing both would double the sound.
-fn has_ancestor(pid: u32, set: &BTreeSet<u32>, parents: &HashMap<u32, u32>) -> bool {
+pub fn has_ancestor(pid: u32, set: &BTreeSet<u32>, parents: &HashMap<u32, u32>) -> bool {
     let mut p = pid;
     // Bounded: Windows reuses pids, so the chain may loop.
     for _ in 0..32 {
@@ -354,6 +361,21 @@ mod tests {
         for (i, s) in mix.steps.iter().enumerate() {
             assert!(s.inputs.iter().all(|x| x.step < i));
         }
+    }
+
+    #[test]
+    fn youtube_always_goes_through_the_mixer() {
+        let mut g = graph(&[]);
+        let mut cast = node("tv", Kind::Cast);
+        cast.key = "game".into();
+        g.nodes.retain(|n| n.kind != Kind::App);
+        g.nodes.push(cast);
+        g.links = stereo("tv", "headset").into();
+        let p = solve(&g, Case::default());
+        assert!(p.routes.is_empty());
+        assert_eq!(p.silent.iter().collect::<Vec<_>>(), ["game"]);
+        let step = &p.mixes["headset"].steps[0];
+        assert_eq!((step.volume, step.sources.len()), (SILENT, 2));
     }
 
     #[test]
