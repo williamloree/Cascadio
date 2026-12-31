@@ -13,7 +13,7 @@ export function splitName(name: string): [string, string] {
   return ROLE.test(m[1]) && !CHIP.test(m[2]) ? [m[2], m[1]] : [m[1], m[2]];
 }
 
-export const isSource = (k: Kind) => k === "app" || k === "mic";
+export const isSource = (k: Kind) => k === "app" || k === "mic" || k === "sounds";
 export const isSink = (k: Kind) => k === "output" || k === "record";
 const isDevice = (k: Kind) => isSource(k) || k === "output";
 
@@ -50,6 +50,20 @@ export function insertEffect(g: Graph, kind: Kind, name: string, from: string, t
       ? [{ ...l, to: id, into: l.out }, { ...l, from: id }]
       : [l])),
   };
+}
+
+/** Puts a new effect right after a block: everything the block fed is now fed by the effect. */
+export function insertAfter(g: Graph, kind: Kind, name: string, from: string): Graph {
+  const to = newId(g, kind, "");
+  const links = g.links.map((l) => (l.from === from ? { ...l, from: to } : l));
+  return connect({ ...addNode(g, kind, "", name), links }, { from, to, out: 0, into: 0 });
+}
+
+/** The last cleaning effect after a microphone: they only recognise a voice that is not changed yet. */
+export function cleaned(g: Graph, from: string): string {
+  const next = g.links.map((l) => (l.from === from ? g.nodes.find((n) => n.id === l.to) : undefined))
+    .find((n) => n?.kind === "denoise" || n?.kind === "gate");
+  return next ? cleaned(g, next.id) : from;
 }
 
 export function removeNodes(g: Graph, ids: string[]): Graph {

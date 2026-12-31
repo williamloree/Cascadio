@@ -1,18 +1,25 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { FolderOpen, Menu, Minus, Plus, Square, Trash2, X } from "lucide-react";
+import { FolderOpen, Menu, Minus, Music, Plus, Speech, Square, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DEMO, call, run, useLive, type useCascadio } from "./api";
 import { clock } from "./parts";
 import type { Settings } from "./types";
 
-type Props = Pick<ReturnType<typeof useCascadio>, "setEnabled" | "profile"> & { settings: Settings };
+type Props = Pick<ReturnType<typeof useCascadio>, "setEnabled" | "profile"> & { settings: Settings; panel: Panel; setPanel: (p: Panel) => void };
+export type Panel = "" | "sounds" | "voice";
 
-export function TopBar({ settings, setEnabled, profile }: Props) {
+export function TopBar({ settings, setEnabled, profile, panel, setPanel }: Props) {
   return (
     <header data-tauri-drag-region className="flex h-13 shrink-0 items-center gap-4 pl-4 pr-2">
       <Logo />
       <Profiles settings={settings} profile={profile} />
       <Readout enabled={settings.enabled} />
+      <div className="flex shrink-0 gap-2">
+        {([["sounds", "Soundboard", Music], ["voice", "Voix", Speech]] as const).map(([id, label, Icon]) => (
+          <button key={id} aria-pressed={panel === id} aria-label={label} title={label} onClick={() => setPanel(panel === id ? "" : id)}
+            className={`button ${panel === id ? "main" : ""}`}><Icon size={15} /><span className="max-[1280px]:hidden">{label}</span></button>
+        ))}
+      </div>
       <Power on={settings.enabled} onChange={setEnabled} />
       <div className="flex">
         <AppMenu version={settings.version} />
@@ -103,7 +110,7 @@ function Profiles({ settings, profile }: { settings: Settings; profile: Props["p
 }
 
 /** Deleting asks for a second click, without a dialog. */
-function Remove({ name, onConfirm }: { name: string; onConfirm: () => void }) {
+export function Remove({ name, onConfirm }: { name: string; onConfirm: () => void }) {
   const [sure, setSure] = useState(false);
   return sure
     ? <button autoFocus className="mr-1 rounded bg-amber px-2 py-0.5 text-xs text-coal" onClick={onConfirm} onBlur={() => setSure(false)}>Supprimer ?</button>

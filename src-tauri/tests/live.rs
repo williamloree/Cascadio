@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use cascadio_lib::engine::{self, Cmd, Shared, State};
 use cascadio_lib::model::{Config, Graph, Kind, Link, Node};
+use cascadio_lib::sounds::{self, BOARD};
 use cascadio_lib::win::{self, Policy, Session};
 use windows::Win32::Media::Audio::eRender;
 
@@ -408,4 +409,55 @@ fn an_old_app_that_does_not_move_is_copied_without_restarting_it() {
     assert_unheard(pid);
     run.quit();
     assert_given_back(pid, &run);
+}
+
+/// Nothing is played: the sound goes from Myinstants to a WAV file.
+#[test]
+#[ignore = "needs the network"]
+fn a_sound_goes_through_the_voice_changer_into_a_recording() {
+    win::init_com();
+    let blocks = vec![
+        node("board", Kind::Sounds, "board", &[]),
+        node("voice", Kind::Voice, "", &[("pitch", -5.0)]),
+        node("rec", Kind::Record, "", &[]),
+    ];
+    let mut run = Running::start("sounds", blocks, &[("board", "voice"), ("voice", "rec")]);
+    let found = sounds::search("applause").unwrap();
+    let first = serde_json::to_value(&found[0]).unwrap();
+    let file = sounds::download(first["path"].as_str().unwrap(), &run.dir).unwrap();
+    let mut all = vec![];
+    sounds::add(&mut all, "Bravo", file);
+    let record = |on| {
+        run.tx
+            .send(Cmd::Record {
+                id: "rec".into(),
+                on,
+            })
+            .unwrap()
+    };
+    record(true);
+    wait(1500);
+    let quiet = run.state().levels.get("voice").copied().unwrap_or_default();
+    sounds::play(&run.dir, &all[0]).unwrap();
+    let loudest = |ms: u64| {
+        let level = |_| {
+            wait(50);
+            run.state().levels.get("voice").map_or(0.0, |l| l[0])
+        };
+        (0..ms / 50).map(level).fold(0.0, f32::max)
+    };
+    let heard = loudest(1500);
+    BOARD.lock().unwrap().stop();
+    wait(500);
+    let stopped = loudest(300);
+    record(false);
+    wait(500);
+    let wav = std::fs::read_dir(&run.dir).unwrap().flatten();
+    let wav = wav
+        .map(|f| f.path())
+        .find(|p| p.extension().is_some_and(|e| e == "wav"));
+    let size = std::fs::metadata(wav.unwrap()).unwrap().len();
+    println!("before {quiet:?}, playing {heard}, stopped {stopped}, {size} bytes");
+    assert!(quiet == [0.0; 2] && heard > 0.02 && stopped < 1e-4 && size > 100_000);
+    run.quit();
 }

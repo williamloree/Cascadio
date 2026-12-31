@@ -4,7 +4,9 @@ pub mod engine;
 pub mod mixer;
 pub mod model;
 pub mod plan;
+pub mod sounds;
 mod updater;
+pub mod voice;
 pub mod win;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -19,7 +21,8 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, RunEvent, WebviewWindow, WindowEvent};
 
 use engine::{Cmd, Shared, State};
-use model::{Config, Graph};
+use model::{Config, Graph, Kind};
+use sounds::Sound;
 
 struct Ctx {
     shared: Arc<Shared>,
@@ -38,6 +41,10 @@ impl Ctx {
         // The engine only stops after a startup error it has already published.
         let _ = self.tx.lock().unwrap().send(cmd);
     }
+
+    fn sounds_dir(&self) -> std::path::PathBuf {
+        self.shared.path.with_file_name("sounds")
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -47,6 +54,8 @@ struct Settings {
     profile: String,
     /// The other setups.
     profiles: Vec<String>,
+    sounds: Vec<Sound>,
+    voices: [voice::Preset; 10],
     version: &'static str,
 }
 
@@ -57,6 +66,8 @@ impl From<&Config> for Settings {
             enabled: c.enabled,
             profile: c.profile.clone(),
             profiles: c.profiles.keys().cloned().collect(),
+            sounds: c.sounds.clone(),
+            voices: voice::PRESETS,
             version: updater::VERSION,
         }
     }
@@ -138,6 +149,80 @@ fn open_recordings(ctx: Ctxt) -> Result<(), String> {
         .arg(dir)
         .spawn();
     open.map(drop).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn search_sounds(query: String) -> Result<Vec<sounds::Found>, String> {
+    sounds::search(&query)
+}
+
+#[tauri::command(async)]
+fn add_sound(app: AppHandle, ctx: Ctxt, name: String, path: String) -> Result<(), String> {
+    let file = sounds::download(&path, &ctx.sounds_dir())?;
+    update(&app, &ctx, None, |c| {
+        sounds::add(&mut c.sounds, &name, file);
+        Ok(())
+    })
+}
+
+#[tauri::command]
+fn remove_sound(app: AppHandle, ctx: Ctxt, name: String) -> Result<(), String> {
+    let mut file = None;
+    update(&app, &ctx, None, |c| {
+        file = sounds::find(&c.sounds, &name).map(|s| s.file.clone());
+        c.sounds.retain(|s| Some(&s.file) != file.as_ref());
+        Ok(())
+    })?;
+    if let Some(f) = file {
+        let _ = std::fs::remove_file(sounds::file_path(&ctx.sounds_dir(), &f));
+    }
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn play_sound(ctx: Ctxt, name: String) -> Result<(), String> {
+    let sound = sounds::find(&ctx.shared.config.lock().unwrap().sounds, &name).cloned();
+    let sound = sound.ok_or_else(|| format!("aucun son ne s'appelle « {name} »"))?;
+    sounds::play(&ctx.sounds_dir(), &sound)
+}
+
+#[tauri::command]
+fn stop_sounds() {
+    sounds::BOARD.lock().unwrap().stop();
+}
+
+/// Only from outside: the window changes its own graph, so that it can be undone.
+fn set_voice(app: &AppHandle, name: &str) -> Result<(), String> {
+    let preset = voice::find(name).ok_or_else(|| format!("aucune voix ne s'appelle « {name} »"))?;
+    update(app, &app.state::<Ctx>(), None, |c| {
+        let voices = c.graph.nodes.iter_mut().filter(|n| n.kind == Kind::Voice);
+        voices.for_each(|n| n.params = preset.params().map(|(k, v)| (k.into(), v)).into());
+        Ok(())
+    })
+}
+
+/// `--son "name"`, `--voix "name"` and `--stop`, sent by Deckette from a phone. False: neither of them.
+fn remote(app: &AppHandle, args: &[String]) -> bool {
+    if args.iter().any(|a| a == "--stop") {
+        stop_sounds();
+        return true;
+    }
+    let Some(at) = args.iter().position(|a| a == "--son" || a == "--voix") else {
+        return false;
+    };
+    let voice = args[at] == "--voix";
+    let (app, name) = (app.clone(), args.get(at + 1).cloned().unwrap_or_default());
+    std::thread::spawn(move || {
+        let done = if voice {
+            set_voice(&app, &name)
+        } else {
+            play_sound(app.state(), name)
+        };
+        if let Err(e) = done {
+            eprintln!("from outside: {e}");
+        }
+    });
+    true
 }
 
 #[tauri::command]
@@ -323,10 +408,13 @@ pub fn run() {
     {
         win::wait_for_exit(pid);
     }
-    let minimized = std::env::args().any(|a| a == "--minimized");
+    let quiet = ["--minimized", "--son", "--voix", "--stop"];
+    let minimized = std::env::args().any(|a| quiet.contains(&a.as_str()));
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            open_main(app.clone())
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if !remote(app, &args) {
+                open_main(app.clone())
+            }
         }))
         .invoke_handler(tauri::generate_handler![
             get_settings,
@@ -344,7 +432,12 @@ pub fn run() {
             rename_profile,
             delete_profile,
             record,
-            open_recordings
+            open_recordings,
+            search_sounds,
+            add_sound,
+            remove_sound,
+            play_sound,
+            stop_sounds
         ])
         .setup(move |app| {
             let path = app.path().app_config_dir()?.join("config.json");

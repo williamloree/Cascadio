@@ -49,7 +49,7 @@ const MAX_EXE: usize = 50 << 20;
 const MAX_TEXT: usize = 64 << 10;
 
 /// HTTPS GET of at most `max` bytes; redirects (release asset downloads) are followed.
-fn get(url: &str, max: usize) -> Result<Vec<u8>, String> {
+pub fn get(url: &str, max: usize) -> Result<Vec<u8>, String> {
     let rest = url.strip_prefix("https://").ok_or("not an HTTPS url")?;
     let (host, path) = match rest.split_once('/') {
         Some((h, p)) => (h, format!("/{p}")),
@@ -126,7 +126,7 @@ fn get(url: &str, max: usize) -> Result<Vec<u8>, String> {
     }
 }
 
-fn sha256_hex(data: &[u8]) -> String {
+pub fn sha256_hex(data: &[u8]) -> String {
     Sha256::digest(data)
         .iter()
         .map(|b| format!("{b:02x}"))

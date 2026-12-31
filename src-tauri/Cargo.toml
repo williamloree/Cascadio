@@ -1,6 +1,6 @@
 [package]
 name = "cascadio"
-version = "0.2.1"
+version = "0.3.0"
 description = "Choisis sur quelle sortie audio joue chaque application"
 edition = "2024"
 license = "MIT"
@@ -45,6 +45,7 @@ windows = { version = "0.62", features = [
   "Win32_UI_Shell_PropertiesSystem",
   "Win32_UI_WindowsAndMessaging",
 ] }
+symphonia = { version = "0.6", default-features = false, features = ["mp3"] }
 
 [dev-dependencies]
 minisign = "0.9"

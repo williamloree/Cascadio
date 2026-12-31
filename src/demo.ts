@@ -32,6 +32,11 @@ const wire = (from: string, to: string) => [0, 1].map((c) => ({ from, to, out: c
 
 export const demoSettings: Settings = {
   enabled: true, profile: "Stream", profiles: ["Principal", "Soirée"], version: "0.2.0",
+  voices: [
+    { name: "Normale", pitch: 0, robot: 0, radio: 0, echo: 0 }, { name: "Grave", pitch: -4, robot: 0, radio: 0, echo: 0 },
+    { name: "Démon", pitch: -10, robot: 30, radio: 0, echo: 35 }, { name: "Robot", pitch: 0, robot: 100, radio: 0, echo: 0 },
+  ],
+  sounds: ["Applaudissements", "Tambour", "Klaxon"].map((name) => ({ name, file: name })),
   graph: {
     nodes: [
       node("app", "chrome.exe", "Google Chrome", 0, 0),

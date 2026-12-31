@@ -1,4 +1,4 @@
-import { Check, Disc3, Headphones, Mic, Plus, Radio } from "lucide-react";
+import { Check, Disc3, Headphones, Mic, Music, Plus, Radio } from "lucide-react";
 import { useLive } from "./api";
 import { EFFECTS } from "./effects";
 import { splitName } from "./graph";
@@ -6,6 +6,7 @@ import { AppIcon } from "./parts";
 import type { Graph, Kind } from "./types";
 
 export type Item = { kind: Kind; key: string; name: string };
+export const SOUNDBOARD: Item = { kind: "sounds", key: "board", name: "Soundboard" };
 export const DRAG = "application/x-cascadio";
 
 type Pick = { graph: Graph; onPick: (i: Item, placed?: string) => void };
@@ -44,6 +45,7 @@ export function Sources(p: Pick) {
       {apps.length === 0 && <p className="text-sm text-mute">Lance une application qui joue du son, elle apparaîtra ici.</p>}
       {apps.map((a) => <Chip key={a.exe} {...p} item={{ kind: "app", key: a.exe, name: a.name }} title={a.name} icon={<AppIcon exe={a.exe} running />} />)}
       {mics.map((m) => <Chip key={m.id} {...p} item={{ kind: "mic", key: m.id, name: m.name }} title={splitName(m.name)[0]} icon={<Mic size={17} />} />)}
+      <Chip {...p} item={SOUNDBOARD} title="Soundboard" icon={<Music size={17} />} />
     </section>
   );
 }

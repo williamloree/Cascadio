@@ -3,7 +3,7 @@
 Revue de toute l'application le 30/12/2026 (version 0.2.0), faite par Claude, sans auditeur extérieur.
 
 ## Ce que Cascadio peut faire
-Lire le son des applications reliées et des micros placés sur le schéma, changer les volumes et les sorties, écrire dans `Musique\Cascadio` et dans son dossier de réglages. Il ne demande pas les droits administrateur. Il n'envoie rien : ses seules connexions vont vers GitHub (mises à jour) et vb-audio.com (sur clic).
+Lire le son des applications reliées et des micros placés sur le schéma, changer les volumes et les sorties, écrire dans `Musique\Cascadio` et dans son dossier de réglages. Il ne demande pas les droits administrateur. Il n'envoie rien : ses seules connexions vont vers GitHub (mises à jour), vb-audio.com et myinstants.com (sur clic).
 
 ## Corrigé pendant la revue
 | Gravité | Problème | Correction |
@@ -18,6 +18,8 @@ Lire le son des applications reliées et des micros placés sur le schéma, chan
 - La page n'a droit qu'aux commandes de Cascadio et aux boutons de sa fenêtre : ni fichiers, ni programmes, ni adresses extérieures (CSP).
 - Chaque schéma reçu ou relu est contrôlé (taille, limites des réglages, boucles). Un fichier de réglages abîmé est mis de côté.
 - Aucun chemin de fichier ne vient de la page.
+- Soundboard (ajoutée le 31/12/2026, hors de la revue du 30/12) : seuls les fichiers de `myinstants.com/media/sounds/` sont téléchargés, 10 Mo et 2 minutes au plus, décodés en Rust avant d'être gardés, sous un nom calculé par Cascadio.
+- `--son`, `--voix` et `--stop` ne peuvent que lancer un son déjà ajouté, choisir une voix toute prête ou arrêter les sons.
 - VB-CABLE : HTTPS et empreinte SHA-256 fixée dans le programme.
 - Dépendances : aucune faille connue le 30/12/2026 (`pnpm audit`, base OSV pour Rust). Trois composants signalés « non maintenus » servent à Linux, pas à l'exe Windows.
 

@@ -6,6 +6,7 @@ use std::f32::consts::TAU;
 use nnnoiseless::DenoiseState;
 
 use crate::model::{Kind, Node};
+use crate::voice::Voice;
 
 pub type Frame = [f32; 2];
 const RATE: f32 = 48_000.0;
@@ -39,6 +40,7 @@ enum State {
     Denoise(Box<Denoise>),
     Delay(Vec<Frame>, usize),
     Reverb(Box<Reverb>),
+    Voice(Voice),
     None,
 }
 
@@ -51,6 +53,7 @@ impl Fx {
             Kind::Denoise => State::Denoise(Box::new(Denoise::new())),
             Kind::Delay => State::Delay(vec![[0.0; 2]; RATE as usize + 1], 0),
             Kind::Reverb => State::Reverb(Box::new(Reverb::new())),
+            Kind::Voice => State::Voice(Voice::new()),
             Kind::Gain | Kind::Balance => State::Gains([0.0; 2]),
             _ => State::None,
         };
@@ -152,6 +155,7 @@ impl Fx {
                 }
             }
             State::Reverb(r) => r.run(buf, p[0] / 100.0, p[1] / 100.0, p[2] / 100.0),
+            State::Voice(v) => v.run(buf, p),
             State::None if self.kind == Kind::Saturator => {
                 let (drive, mix) = (db(p[0]), p[1] / 100.0);
                 for s in buf.iter_mut().flatten() {
@@ -383,7 +387,7 @@ mod tests {
     fn every_effect_at_its_limits_stays_finite() {
         use Kind::*;
         for kind in [
-            Gain, Balance, Eq, Compressor, Limiter, Gate, Denoise, Saturator, Delay, Reverb,
+            Gain, Balance, Eq, Compressor, Limiter, Gate, Denoise, Saturator, Delay, Reverb, Voice,
         ] {
             for side in [1, 2, 3] {
                 let params: Vec<_> = kind

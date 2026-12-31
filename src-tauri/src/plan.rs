@@ -181,6 +181,10 @@ impl Builder<'_> {
                 }
                 gain = node.param("volume");
             }
+            Kind::Sounds => {
+                sources = vec![Source::Sounds];
+                gain = node.param("volume");
+            }
             _ => {}
         }
         self.steps.push(Step {
@@ -319,6 +323,17 @@ mod tests {
         for (i, s) in mix.steps.iter().enumerate() {
             assert!(s.inputs.iter().all(|x| x.step < i));
         }
+    }
+
+    #[test]
+    fn the_soundboard_plays_only_where_it_is_linked() {
+        let mut g = graph(&[]);
+        g.nodes.push(node("board", Kind::Sounds));
+        g.links = stereo("board", "cable").into();
+        let p = solve(&g, Case::default());
+        assert_eq!(p.mixes.keys().collect::<Vec<_>>(), ["cable"]);
+        let step = &p.mixes["cable"].steps[0];
+        assert_eq!((&step.sources[..], step.gain), (&[Source::Sounds][..], 0.5));
     }
 
     #[test]

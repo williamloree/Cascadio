@@ -71,6 +71,29 @@ Pour envoyer du son dans OBS, clique sur « Créer la sortie stream ». Cascadio
 | Porte de bruit | Couper le micro quand tu ne parles pas |
 | Compresseur, limiteur | Rapprocher sons forts et faibles, fixer un plafond |
 | Saturation, écho, réverbération | Donner du grain ou de l'espace |
+| Modificateur de voix | Changer la hauteur, ajouter robot, radio ou écho |
+
+### Soundboard
+
+Le bouton **Soundboard**, en haut à droite, ouvre une grille de sons à lancer d'un clic. Cherche un son sur [Myinstants](https://www.myinstants.com), ajoute-le, puis relie le bloc Soundboard aux sorties qui doivent l'entendre. Les sons se superposent, et « Tout arrêter » les coupe tous.
+
+Les sons sont publiés par les utilisateurs de Myinstants : vérifie que tu as le droit de les diffuser dans un stream.
+
+### Voix
+
+Le bouton **Voix** place le modificateur entre ton micro et ses sorties, puis change de voix d'un clic : grave, aiguë, hélium, géant, démon, robot, alien, radio, grotte. Dans Discord ou un jeu, choisis « CABLE Output » comme micro et relie ta voix à la sortie stream.
+
+### Depuis ton téléphone
+
+Avec [Deckette](https://github.com/williamloree/Deckette), crée un bouton « Lancer une appli », choisis `cascadio.exe`, et mets un de ces arguments (le petit téléphone sous chaque son et chaque voix le copie) :
+
+| Arguments | Effet |
+|---|---|
+| `--son "Nom du son"` | Lancer un son |
+| `--voix "Robot"` | Changer de voix |
+| `--stop` | Arrêter tous les sons |
+
+Cascadio doit déjà tourner.
 
 ### Près de l'horloge
 
@@ -98,6 +121,8 @@ Le déplacement passe par une interface de Windows que Microsoft ne documente pa
 | `src-tauri/src/model.rs` | Blocs, câbles, réglages et leurs limites |
 | `src-tauri/src/plan.rs` | Décide de ce qui est déplacé, copié ou baissé |
 | `src-tauri/src/dsp.rs` | Les effets |
+| `src-tauri/src/voice.rs` | Le modificateur de voix et ses préréglages |
+| `src-tauri/src/sounds.rs` | La soundboard et la recherche sur Myinstants |
 | `src-tauri/src/mixer.rs` | Capture, mélange, lecture et fichiers WAV |
 | `src-tauri/src/engine.rs` | Applique le plan et rend tout à l'arrêt |
 | `src-tauri/src/win.rs` | Les appels à Windows |
@@ -125,8 +150,8 @@ Pour publier une version : augmenter `version` dans `src-tauri/Cargo.toml` et `p
 ## Sécurité
 
 - **Lu** : le son des applications et des micros posés sur la table.
-- **Écrit** : `%APPDATA%\fr.williamloree.cascadio\config.json`, les enregistrements dans `Musique\Cascadio`, et l'exe lui-même lors d'une mise à jour.
-- **Réseau** : GitHub pour les mises à jour, et vb-audio.com seulement si tu demandes la sortie stream. Aucune télémétrie.
+- **Écrit** : `%APPDATA%\fr.williamloree.cascadio\config.json`, les sons ajoutés dans le dossier `sounds` voisin, les enregistrements dans `Musique\Cascadio`, et l'exe lui-même lors d'une mise à jour.
+- **Réseau** : GitHub pour les mises à jour, vb-audio.com seulement si tu demandes la sortie stream, et myinstants.com seulement quand tu cherches ou ajoutes un son. Aucune télémétrie.
 - **Droits** : aucun droit administrateur, sauf pour l'installateur de VB-CABLE, dont l'empreinte est vérifiée avant.
 
 La revue complète et les risques acceptés : [docs/securite.md](docs/securite.md).

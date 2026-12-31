@@ -1,6 +1,6 @@
-export type Kind = "app" | "mic" | "output" | "record" | EffectKind;
+export type Kind = "app" | "mic" | "sounds" | "output" | "record" | EffectKind;
 export type EffectKind =
-  | "gain" | "balance" | "eq" | "compressor" | "limiter" | "gate" | "denoise" | "saturator" | "delay" | "reverb";
+  | "gain" | "balance" | "eq" | "compressor" | "limiter" | "gate" | "denoise" | "saturator" | "delay" | "reverb" | "voice";
 export type GraphNode = {
   id: string; kind: Kind; key: string; name: string; x: number; y: number;
   params: Record<string, number>; off: boolean;
@@ -8,7 +8,10 @@ export type GraphNode = {
 /** One cable is one channel: 0 left, 1 right. */
 export type Link = { from: string; to: string; out: number; into: number };
 export type Graph = { nodes: GraphNode[]; links: Link[] };
-export type Settings = { graph: Graph; enabled: boolean; profile: string; profiles: string[]; version: string };
+export type Settings = { graph: Graph; enabled: boolean; profile: string; profiles: string[]; sounds: Sound[]; voices: Voice[]; version: string };
+/** A ready-made voice: its name, then the settings of the block. */
+export type Voice = { name: string; pitch: number; robot: number; radio: number; echo: number };
+export type Sound = { name: string; file: string };
 
 export type Level = [number, number];
 export type AppState = {

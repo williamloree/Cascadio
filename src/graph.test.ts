@@ -2,7 +2,7 @@ import rust from "../src-tauri/src/model.rs?raw";
 import { expect, test } from "vitest";
 import { EFFECTS } from "./effects";
 import {
-  addNode, canConnect, connect, insertEffect, linkId, linked, pairOf, reaches, removeNodes, splitName, toggleLink,
+  addNode, canConnect, connect, cleaned, insertAfter, insertEffect, linkId, linked, pairOf, reaches, removeNodes, splitName, toggleLink,
 } from "./graph";
 import type { Graph } from "./types";
 
@@ -33,6 +33,17 @@ test("an effect dropped on a cable takes its place", () => {
   expect(reaches(g, app, out)).toBe(true);
   expect(g.links).toHaveLength(4);
   expect(g.links.every((l) => l.out === l.into)).toBe(true);
+});
+
+test("a voice changer takes everything that left the microphone", () => {
+  const mic = "mic:m";
+  const g = toggleLink(toggleLink(addNode(addNode(base, "mic", "m", "Micro"), "output", "o2", "Casque"), mic, out), mic, "output:o2");
+  const v = insertAfter(g, "voice", "Voix", mic);
+  expect(v.links.filter((l) => l.from === mic).map((l) => [l.to, l.out, l.into])).toEqual([["voice:1", 0, 0], ["voice:1", 1, 1]]);
+  expect(v.links).toHaveLength(6);
+  expect(reaches(v, "voice:1", out) && reaches(v, "voice:1", "output:o2")).toBe(true);
+  expect(cleaned(g, mic)).toBe(mic);
+  expect(cleaned(insertEffect(g, "denoise", "Anti-bruit", mic, out), mic)).toBe("denoise:1");
 });
 
 test("a loop or a cable in the wrong direction is refused", () => {

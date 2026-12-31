@@ -5,10 +5,14 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::sounds::Sound;
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Source {
     App(u32),
     Mic(String),
+    /// The soundboard.
+    Sounds,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,6 +20,7 @@ pub enum Source {
 pub enum Kind {
     App,
     Mic,
+    Sounds,
     Output,
     Record,
     Gain,
@@ -28,6 +33,7 @@ pub enum Kind {
     Saturator,
     Delay,
     Reverb,
+    Voice,
 }
 
 /// Name, minimum, maximum, default. Same table as `src/effects.ts`.
@@ -35,7 +41,7 @@ pub type Param = (&'static str, f32, f32, f32);
 
 impl Kind {
     pub fn is_source(self) -> bool {
-        matches!(self, Kind::App | Kind::Mic)
+        matches!(self, Kind::App | Kind::Mic | Kind::Sounds)
     }
 
     pub fn is_sink(self) -> bool {
@@ -46,6 +52,8 @@ impl Kind {
         match self {
             Kind::App => &[("stream", 0.0, 2.0, 1.0)],
             Kind::Mic => &[("volume", 0.0, 2.0, 1.0)],
+            // Half by default: these sounds are often recorded very loud.
+            Kind::Sounds => &[("volume", 0.0, 2.0, 0.5)],
             Kind::Output | Kind::Record | Kind::Denoise => &[],
             Kind::Gain => &[("level", -60.0, 24.0, 0.0)],
             Kind::Balance => &[
@@ -91,6 +99,12 @@ impl Kind {
                 ("size", 0.0, 100.0, 50.0),
                 ("damping", 0.0, 100.0, 50.0),
                 ("mix", 0.0, 100.0, 25.0),
+            ],
+            Kind::Voice => &[
+                ("pitch", -12.0, 12.0, 0.0),
+                ("robot", 0.0, 100.0, 0.0),
+                ("radio", 0.0, 100.0, 0.0),
+                ("echo", 0.0, 100.0, 0.0),
             ],
         }
     }
@@ -232,6 +246,8 @@ pub struct Config {
     /// Name of the setup in `graph`; the others wait in `profiles`.
     pub profile: String,
     pub profiles: BTreeMap<String, Graph>,
+    /// The soundboard, common to every setup.
+    pub sounds: Vec<Sound>,
     /// Output each moved app had before us (`None`: Windows default), until it is given back.
     pub previous: BTreeMap<String, Option<String>>,
     /// Channel volumes of each app we made silent, until they are given back.
@@ -245,6 +261,7 @@ impl Default for Config {
             enabled: true,
             profile: "Principal".into(),
             profiles: BTreeMap::new(),
+            sounds: vec![],
             previous: BTreeMap::new(),
             silenced: BTreeMap::new(),
         }
@@ -263,6 +280,7 @@ impl Config {
                     g.upgrade();
                     g.check()?;
                 }
+                c.sounds.retain(Sound::valid);
                 Ok(c)
             });
         parsed.unwrap_or_else(|e| {

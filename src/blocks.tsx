@@ -1,5 +1,5 @@
 import { BaseEdge, Handle, Position, getBezierPath, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
-import { Circle, Disc3, FolderOpen, Headphones, Mic, Radio, Square, Volume2, VolumeX, X } from "lucide-react";
+import { Circle, Disc3, FolderOpen, Headphones, Mic, Music, Radio, Square, Volume2, VolumeX, X } from "lucide-react";
 import { createContext, useCallback, useContext } from "react";
 import { run, useLive } from "./api";
 import { effect, type Param } from "./effects";
@@ -95,6 +95,17 @@ function MicBlock({ node }: { node: GraphNode }) {
   );
 }
 
+function SoundsBlock({ node }: { node: GraphNode }) {
+  const { patch } = useContext(EditContext);
+  const level = useCallback((s: State) => s.levels[node.id], [node.id]);
+  return (
+    <Module node={node} width="w-60" title="Soundboard" detail="Sons à lancer d'un clic" icon={<Music size={24} aria-hidden />}>
+      <Fader label="Volume" {...percent} max={200} def={50} value={(node.params.volume ?? 0.5) * 100} level={level}
+        onChange={(v) => patch(node.id, { params: { ...node.params, volume: v / 100 } }, `${node.id}.volume`)} />
+    </Module>
+  );
+}
+
 function OutputBlock({ node }: { node: GraphNode }) {
   const o = useLive((s) => {
     const x = s.outputs.find((y) => y.id === node.key);
@@ -175,6 +186,7 @@ function EffectBlock({ node }: { node: GraphNode }) {
 export function Block({ data: { node, streams } }: NodeProps<BlockNode>) {
   if (node.kind === "app") return <AppBlock node={node} streams={streams} />;
   if (node.kind === "mic") return <MicBlock node={node} />;
+  if (node.kind === "sounds") return <SoundsBlock node={node} />;
   if (node.kind === "output") return <OutputBlock node={node} />;
   if (node.kind === "record") return <RecordBlock node={node} />;
   return <EffectBlock node={node} />;

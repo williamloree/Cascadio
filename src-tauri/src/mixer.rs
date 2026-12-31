@@ -23,6 +23,7 @@ use windows::core::{GUID, HRESULT, HSTRING, IUnknown, Interface, Ref, Result, im
 use crate::dsp::{Frame, Fx};
 use crate::model::Source;
 use crate::plan::{Input, Mix};
+use crate::sounds::{BOARD, Voices};
 use crate::win;
 
 const RATE: u32 = 48_000;
@@ -60,6 +61,7 @@ impl Mixer {
             stats: stats.clone(),
             mix: Mix::default(),
             lines: HashMap::new(),
+            voices: Voices::default(),
             fx: HashMap::new(),
             bufs: vec![],
         };
@@ -120,6 +122,7 @@ struct Desk {
     stats: Arc<Stats>,
     mix: Mix,
     lines: HashMap<Source, Line>,
+    voices: Voices,
     fx: HashMap<String, Fx>,
     bufs: Vec<Vec<Frame>>,
 }
@@ -132,7 +135,7 @@ impl Desk {
         };
         let mut used = HashSet::new();
         for step in &mix.steps {
-            for s in &step.sources {
+            for s in step.sources.iter().filter(|s| **s != Source::Sounds) {
                 used.insert(s.clone());
                 if !self.lines.get(s).is_some_and(|l| l.0.alive.load(Relaxed)) {
                     self.lines
@@ -161,6 +164,10 @@ impl Desk {
             buf.clear();
             buf.resize(out.len(), [0.0; 2]);
             for s in &step.sources {
+                if *s == Source::Sounds {
+                    self.voices.add_to(&BOARD, buf, step.gain);
+                    continue;
+                }
                 let mut q = self.lines[s].0.fifo.lock().unwrap();
                 q.add_to(buf, step.gain);
                 self.stats
@@ -394,6 +401,8 @@ fn capture(source: &Source, line: &LineState) -> Result<()> {
                 initialize(&c, CONVERT, 2)?;
                 (c, 2)
             }
+            // Read from memory by `Voices`.
+            Source::Sounds => return Ok(()),
         };
         let event = Event(CreateEventW(None, false, false, None)?);
         client.SetEventHandle(event.0)?;

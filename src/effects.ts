@@ -1,6 +1,6 @@
 import {
   AudioWaveform, ChartNoAxesColumn, ChevronsDownUp, CircleGauge, DoorOpen, Flame, MoveHorizontal,
-  Repeat2, Sparkles, Waves, type LucideIcon,
+  Repeat2, Speech, Sparkles, Waves, type LucideIcon,
 } from "lucide-react";
 import type { EffectKind, Kind } from "./types";
 
@@ -47,6 +47,11 @@ export const EFFECTS: Effect[] = [
     params: [
       p("size", "Taille", 0, 100, 50, "%", 1), p("damping", "Étouffement", 0, 100, 50, "%", 1),
       p("mix", "Dosage", 0, 100, 25, "%", 1),
+    ] },
+  { kind: "voice", label: "Modificateur de voix", help: "Change ta voix : à mettre entre ton micro et une sortie.", icon: Speech,
+    params: [
+      p("pitch", "Hauteur", -12, 12, 0, ""), p("robot", "Robot", 0, 100, 0, "%", 1),
+      p("radio", "Radio", 0, 100, 0, "%", 1), p("echo", "Écho", 0, 100, 0, "%", 1),
     ] },
 ];
 
