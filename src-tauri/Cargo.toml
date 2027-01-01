@@ -23,7 +23,7 @@ png = "0.18"
 nnnoiseless = { version = "0.5", default-features = false }
 minisign-verify = "=0.3.2"
 windows-core = "0.62"
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_Devices_FunctionDiscovery",
   "Win32_Devices_Properties",
