@@ -1,4 +1,5 @@
 mod auth;
+mod backup;
 pub mod cable;
 mod cast;
 pub mod dsp;
@@ -22,11 +23,13 @@ use serde::Serialize;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, RunEvent, WebviewWindow, WindowEvent};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use engine::{Cmd, Shared, State};
-use model::{Config, Graph, Kind};
+use model::{Config, Graph, Kind, Shortcut};
 use sounds::Sound;
 use tablet::{Does, Tablet};
+use voice::Preset;
 
 struct Ctx {
     shared: Arc<Shared>,
@@ -50,6 +53,13 @@ impl Ctx {
         let _ = self.tx.lock().unwrap().send(cmd);
     }
 
+    fn dir(&self) -> &std::path::Path {
+        self.shared
+            .path
+            .parent()
+            .unwrap_or(std::path::Path::new("."))
+    }
+
     fn sounds_dir(&self) -> std::path::PathBuf {
         self.shared.path.with_file_name("sounds")
     }
@@ -66,6 +76,14 @@ fn cast_name(c: &Config) -> Option<String> {
 }
 
 #[derive(Clone, Serialize)]
+struct VoiceChoice {
+    #[serde(flatten)]
+    voice: Preset,
+    /// Made by the user.
+    own: bool,
+}
+
+#[derive(Clone, Serialize)]
 struct Settings {
     graph: Graph,
     enabled: bool,
@@ -73,20 +91,29 @@ struct Settings {
     /// The other setups.
     profiles: Vec<String>,
     sounds: Vec<Sound>,
-    voices: [voice::Preset; 10],
+    voices: Vec<VoiceChoice>,
+    shortcuts: Vec<Shortcut>,
     tablet: Tablet,
     version: &'static str,
 }
 
 impl From<&Config> for Settings {
     fn from(c: &Config) -> Self {
+        let choice = |own| {
+            move |v: &Preset| VoiceChoice {
+                voice: v.clone(),
+                own,
+            }
+        };
+        let ready = voice::PRESETS.iter().map(choice(false));
         Self {
             graph: c.graph.clone(),
             enabled: c.enabled,
             profile: c.profile.clone(),
             profiles: c.profiles.keys().cloned().collect(),
             sounds: c.sounds.clone(),
-            voices: voice::PRESETS,
+            voices: ready.chain(c.voices.iter().map(choice(true))).collect(),
+            shortcuts: c.shortcuts.clone(),
             tablet: c.tablet.clone(),
             version: updater::VERSION,
         }
@@ -196,9 +223,10 @@ fn remove_sound(app: AppHandle, ctx: Ctxt, name: String) -> Result<(), String> {
     update(&app, &ctx, None, |c| {
         file = sounds::find(&c.sounds, &name).map(|s| s.file.clone());
         c.sounds.retain(|s| Some(&s.file) != file.as_ref());
-        c.tablet.clean(&c.sounds);
+        c.clean();
         Ok(())
     })?;
+    listen_to_keys(&app);
     if let Some(f) = file {
         let _ = std::fs::remove_file(sounds::file_path(&ctx.sounds_dir(), &f));
     }
@@ -226,7 +254,7 @@ fn set_tablet(app: AppHandle, ctx: Ctxt, tablet: Tablet) -> Result<(), String> {
     }
     update(&app, &ctx, None, |c| {
         c.tablet = tablet;
-        c.tablet.clean(&c.sounds);
+        c.clean();
         Ok(())
     })
 }
@@ -271,6 +299,206 @@ fn block_button(graph: &Graph, b: &tablet::Button) -> Option<serde_json::Value> 
     }))
 }
 
+/// A button of the tablet, or a shortcut.
+fn act(
+    app: &AppHandle,
+    c: Config,
+    does: Does,
+    target: &str,
+    value: Option<f32>,
+) -> Result<(), String> {
+    let ctx = app.state::<Ctx>();
+    // Said here, because nobody looks at the PC.
+    let linked = |kind| {
+        let mut nodes = c.graph.nodes.iter().filter(|n| n.kind == kind);
+        nodes.any(|n| c.graph.links.iter().any(|l| l.from == n.id))
+    };
+    match does {
+        Does::Stop => stop_sounds(),
+        Does::Mic => ctx.send(Cmd::ToggleMics),
+        _ if !c.enabled => return Err("Cascadio est arrêté sur le PC".into()),
+        Does::Sound if !linked(Kind::Sounds) => {
+            return Err("Sur le PC, relie la soundboard à une sortie".into());
+        }
+        Does::Voice if !linked(Kind::Voice) => {
+            return Err("Sur le PC, place le modificateur de voix après ton micro".into());
+        }
+        Does::Sound => {
+            let sound = c.sounds.iter().find(|s| s.file == target);
+            sounds::play(&ctx.sounds_dir(), sound.ok_or("ce son n'existe plus")?)?;
+        }
+        Does::Block => update(app, &ctx, None, |c| c.graph.press(target, value))?,
+        Does::Voice => {
+            let preset = voice::find(&c.voices, target).ok_or("cette voix n'existe plus")?;
+            update(app, &ctx, None, |c| {
+                let voices = c.graph.nodes.iter_mut().filter(|n| n.kind == Kind::Voice);
+                for n in voices {
+                    n.params = preset.params().map(|(k, v)| (k.into(), v)).into();
+                    n.off = false;
+                }
+                Ok(())
+            })?;
+        }
+    }
+    Ok(())
+}
+
+/// Asks Windows for the shortcuts of the settings, and only those. On the main thread, always:
+/// the plugin may block when two threads change them together.
+fn listen_to_keys(app: &AppHandle) {
+    let ctx = app.state::<Ctx>();
+    let all = ctx.shared.config.lock().unwrap().shortcuts.clone();
+    let keys = app.global_shortcut();
+    if let Err(e) = keys.unregister_all() {
+        eprintln!("shortcuts: {e}");
+    }
+    for s in all {
+        let name = s.keys.clone();
+        let done = keys.on_shortcut(name.as_str(), move |app, _, e| {
+            if e.state != ShortcutState::Pressed {
+                return;
+            }
+            let (app, s) = (app.clone(), s.clone());
+            // Reading a sound must not hold up the windows.
+            std::thread::spawn(move || {
+                let c = app.state::<Ctx>().shared.config.lock().unwrap().clone();
+                if let Err(e) = act(&app, c, s.does, &s.target, None) {
+                    eprintln!("shortcut {}: {e}", s.keys);
+                }
+            });
+        });
+        if let Err(e) = done {
+            eprintln!("shortcut {name}: {e}");
+        }
+    }
+}
+
+/// `keys`: nothing to remove the shortcut. Not `async`, see `listen_to_keys`.
+#[tauri::command]
+fn set_shortcut(
+    app: AppHandle,
+    ctx: Ctxt,
+    does: Does,
+    target: String,
+    keys: Option<String>,
+) -> Result<(), String> {
+    let mut all = ctx.shared.config.lock().unwrap().shortcuts.clone();
+    all.retain(|s| s.does != does || s.target != target);
+    if let Some(keys) = keys {
+        if !model::keys_ok(&keys) {
+            return Err("ce raccourci n'est pas possible".into());
+        }
+        if all.iter().any(|s| s.keys == keys) {
+            return Err("Ce raccourci sert déjà ici, pour autre chose.".into());
+        }
+        let windows = app.global_shortcut();
+        if !windows.is_registered(keys.as_str()) {
+            windows
+                .register(keys.as_str())
+                .map_err(|_| "Un autre programme utilise déjà ce raccourci.")?;
+        }
+        all.push(Shortcut { keys, does, target });
+    }
+    let done = update(&app, &ctx, None, |c| {
+        c.shortcuts = all;
+        c.clean();
+        Ok(())
+    });
+    listen_to_keys(&app);
+    done
+}
+
+#[tauri::command]
+fn save_voice(app: AppHandle, ctx: Ctxt, voice: Preset) -> Result<(), String> {
+    update(&app, &ctx, None, |c| voice::save(&mut c.voices, voice))
+}
+
+#[tauri::command]
+fn remove_voice(app: AppHandle, ctx: Ctxt, name: String) -> Result<(), String> {
+    update(&app, &ctx, None, |c| {
+        c.voices.retain(|v| v.name != name);
+        c.clean();
+        Ok(())
+    })?;
+    listen_to_keys(&app);
+    Ok(())
+}
+
+fn owner(win: &WebviewWindow) -> isize {
+    win.hwnd().map_or(0, |h| h.0 as isize)
+}
+
+const VOICE_FILE: (&str, &str) = ("Voix Cascadio", "cascadio-voix");
+const BACKUP_FILE: (&str, &str) = ("Sauvegarde Cascadio", "cascadio");
+
+#[tauri::command(async)]
+fn export_voice(win: WebviewWindow, ctx: Ctxt, name: String) -> Result<(), String> {
+    let voice = voice::find(&ctx.shared.config.lock().unwrap().voices, &name).cloned();
+    let voice = voice.ok_or("cette voix n'existe plus")?;
+    let file = name.replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], "_");
+    let Some(path) = win::pick_file(owner(&win), Some(file), VOICE_FILE.0, VOICE_FILE.1)? else {
+        return Ok(());
+    };
+    let text = serde_json::to_string_pretty(&voice).map_err(|e| e.to_string())?;
+    std::fs::write(path, text).map_err(|e| format!("voix non enregistrée : {e}"))
+}
+
+#[tauri::command(async)]
+fn import_voice(app: AppHandle, win: WebviewWindow, ctx: Ctxt) -> Result<(), String> {
+    let Some(path) = win::pick_file(owner(&win), None, VOICE_FILE.0, VOICE_FILE.1)? else {
+        return Ok(());
+    };
+    let size = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
+    let text = (size < 10_000).then(|| std::fs::read(&path).ok()).flatten();
+    let voice = text.and_then(|t| serde_json::from_slice(&t).ok());
+    let voice = voice.ok_or("ce fichier n'est pas une voix de Cascadio")?;
+    update(&app, &ctx, None, |c| voice::import(&mut c.voices, voice))
+}
+
+/// False when it is cancelled.
+#[tauri::command(async)]
+fn export_backup(win: WebviewWindow, ctx: Ctxt) -> Result<bool, String> {
+    let name = Some("Cascadio".to_string());
+    let Some(path) = win::pick_file(owner(&win), name, BACKUP_FILE.0, BACKUP_FILE.1)? else {
+        return Ok(false);
+    };
+    let c = ctx.shared.config.lock().unwrap().clone();
+    backup::write(&path, c, ctx.dir()).map(|()| true)
+}
+
+/// Replaces everything. Gives the file where the former settings are kept, or nothing when it is
+/// cancelled.
+#[tauri::command(async)]
+fn restore_backup(app: AppHandle, win: WebviewWindow, ctx: Ctxt) -> Result<Option<String>, String> {
+    let Some(path) = win::pick_file(owner(&win), None, BACKUP_FILE.0, BACKUP_FILE.1)? else {
+        return Ok(None);
+    };
+    restore(&app, &ctx, &path).map(Some)
+}
+
+fn restore(app: &AppHandle, ctx: &Ctx, path: &std::path::Path) -> Result<String, String> {
+    let kept = ctx.dir().join("avant-restauration.cascadio");
+    // The former settings first, read after: restoring `kept` itself must work.
+    let old = ctx.shared.config.lock().unwrap().clone();
+    let tmp = ctx.dir().join("avant-restauration.nouveau");
+    backup::write(&tmp, old, ctx.dir())?;
+    let new = backup::read(path, ctx.dir()).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })?;
+    std::fs::rename(&tmp, &kept).map_err(|e| e.to_string())?;
+    update(app, ctx, None, |c| {
+        let old = std::mem::replace(c, new);
+        // Those belong to this PC; a file must not open the tablet page either.
+        (c.previous, c.silenced) = (old.previous, old.silenced);
+        (c.enabled, c.tablet.on) = (old.enabled, old.tablet.on);
+        Ok(())
+    })?;
+    let handle = app.clone();
+    app.run_on_main_thread(move || listen_to_keys(&handle))
+        .map_err(|e| e.to_string())?;
+    Ok(kept.display().to_string())
+}
+
 struct OnTablet(AppHandle);
 
 impl tablet::Host for OnTablet {
@@ -279,7 +507,7 @@ impl tablet::Host for OnTablet {
         let c = ctx.shared.config.lock().unwrap();
         let block = c.graph.nodes.iter().find(|n| n.kind == Kind::Voice);
         let buttons = c.tablet.buttons.iter().filter_map(|b| {
-            let voice = voice::find(&b.target).filter(|_| b.does == Does::Voice);
+            let voice = voice::find(&c.voices, &b.target).filter(|_| b.does == Does::Voice);
             let on = voice.zip(block).is_some_and(|(v, n)| {
                 let mut params = v.params().into_iter();
                 params.all(|(k, x)| n.param(k) == x)
@@ -287,7 +515,7 @@ impl tablet::Host for OnTablet {
             if b.does == Does::Block {
                 return block_button(&c.graph, b);
             }
-            let label = b.label(&c.sounds)?;
+            let label = b.label(&c.sounds, &c.voices)?;
             Some(serde_json::json!({
                 "row": b.row, "col": b.col, "color": b.color, "does": b.does,
                 "target": b.target, "image": b.image, "label": label, "on": on,
@@ -305,38 +533,7 @@ impl tablet::Host for OnTablet {
         if !all.any(|b| b.does == does && b.target == target) {
             return Err("ce bouton n'existe plus".into());
         }
-        // Said here, because nobody looks at the PC.
-        let linked = |kind| {
-            let mut nodes = c.graph.nodes.iter().filter(|n| n.kind == kind);
-            nodes.any(|n| c.graph.links.iter().any(|l| l.from == n.id))
-        };
-        match does {
-            Does::Stop => stop_sounds(),
-            _ if !c.enabled => return Err("Cascadio est arrêté sur le PC".into()),
-            Does::Sound if !linked(Kind::Sounds) => {
-                return Err("Sur le PC, relie la soundboard à une sortie".into());
-            }
-            Does::Voice if !linked(Kind::Voice) => {
-                return Err("Sur le PC, place le modificateur de voix après ton micro".into());
-            }
-            Does::Sound => {
-                let sound = c.sounds.iter().find(|s| s.file == target);
-                sounds::play(&ctx.sounds_dir(), sound.ok_or("ce son n'existe plus")?)?;
-            }
-            Does::Block => update(&self.0, &ctx, None, |c| c.graph.press(target, value))?,
-            Does::Voice => {
-                let preset = voice::find(target).ok_or("cette voix n'existe plus")?;
-                update(&self.0, &ctx, None, |c| {
-                    let voices = c.graph.nodes.iter_mut().filter(|n| n.kind == Kind::Voice);
-                    for n in voices {
-                        n.params = preset.params().map(|(k, v)| (k.into(), v)).into();
-                        n.off = false;
-                    }
-                    Ok(())
-                })?;
-            }
-        }
-        Ok(())
+        act(&self.0, c, does, target, value)
     }
 
     fn file(&self, path: &str) -> Option<(Vec<u8>, String)> {
@@ -384,6 +581,11 @@ fn switch_device(id: String, on: bool) -> Result<(), String> {
 fn make_default(id: String) -> Result<(), String> {
     win::init_com();
     win::make_default(&id).map_err(|e| format!("Windows refuse cet appareil par défaut : {e}"))
+}
+
+#[tauri::command(async)]
+fn toggle_video(app: AppHandle) -> Result<(), String> {
+    cast::toggle(&app)
 }
 
 #[tauri::command]
@@ -564,6 +766,8 @@ fn import_old_settings(path: &std::path::Path) {
     }
 }
 
+const QUIT: &str = "--quit";
+
 pub fn run() {
     let mut args = std::env::args();
     if args.any(|a| a == "--after")
@@ -572,10 +776,17 @@ pub fn run() {
         win::wait_for_exit(pid);
     }
     let minimized = std::env::args().any(|a| a == "--minimized");
+    // From the installer: gives everything back to Windows, then leaves.
+    let quit = std::env::args().any(|a| a == QUIT);
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            open_main(app.clone())
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if args.iter().any(|a| a == QUIT) {
+                app.exit(0);
+            } else {
+                open_main(app.clone());
+            }
         }))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             get_settings,
             get_state,
@@ -584,6 +795,7 @@ pub fn run() {
             set_app,
             set_device,
             app_icon,
+            toggle_video,
             install_cable,
             check_update,
             restart,
@@ -608,7 +820,14 @@ pub fn run() {
             renew_tablet_code,
             list_devices,
             switch_device,
-            make_default
+            make_default,
+            save_voice,
+            remove_voice,
+            export_voice,
+            import_voice,
+            export_backup,
+            restore_backup,
+            set_shortcut
         ])
         .setup(move |app| {
             let path = app.path().app_config_dir()?.join("config.json");
@@ -654,6 +873,11 @@ pub fn run() {
                 updating: AtomicBool::new(false),
                 reopen: AtomicBool::new(false),
             });
+            if quit {
+                app.handle().exit(0);
+                return Ok(());
+            }
+            listen_to_keys(app.handle());
             // Only now, never while one is being added.
             let ctx = app.state::<Ctx>();
             let buttons = ctx.shared.config.lock().unwrap().tablet.buttons.clone();
@@ -682,8 +906,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|w, e| match e {
-            // Closing the video stops it.
-            WindowEvent::CloseRequested { api, .. } if w.label() != cast::WINDOW => {
+            WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 let _ = w.hide();
             }

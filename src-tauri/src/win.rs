@@ -273,26 +273,30 @@ pub fn sessions(devices: &[Device]) -> Vec<Session> {
                 let Some(m) = &d.manager else { return Ok(()) };
                 let list = m.GetSessionEnumerator()?;
                 for i in 0..list.GetCount()? {
-                    let Ok(c) = list.GetSession(i) else { continue };
-                    let c2: IAudioSessionControl2 = c.cast()?;
-                    let pid = c2.GetProcessId().unwrap_or(0);
-                    let state = c.GetState()?;
-                    if pid == 0 || pid == own || state == AudioSessionStateExpired {
-                        continue;
-                    }
-                    let path = paths.entry(pid).or_insert_with(|| process_path(pid));
-                    if path.is_empty() {
-                        continue;
-                    }
-                    out.push(Session {
-                        pid,
-                        path: path.clone(),
-                        device: d.id.clone(),
-                        active: state == AudioSessionStateActive,
-                        volume: c.cast()?,
-                        channels: c.cast()?,
-                        meter: c.cast()?,
-                    });
+                    // A session that cannot be read must not hide the next ones.
+                    let _ = (|| -> Result<()> {
+                        let c = list.GetSession(i)?;
+                        let c2: IAudioSessionControl2 = c.cast()?;
+                        let pid = c2.GetProcessId().unwrap_or(0);
+                        let state = c.GetState()?;
+                        if pid == 0 || pid == own || state == AudioSessionStateExpired {
+                            return Ok(());
+                        }
+                        let path = paths.entry(pid).or_insert_with(|| process_path(pid));
+                        if path.is_empty() {
+                            return Ok(());
+                        }
+                        out.push(Session {
+                            pid,
+                            path: path.clone(),
+                            device: d.id.clone(),
+                            active: state == AudioSessionStateActive,
+                            volume: c.cast()?,
+                            channels: c.cast()?,
+                            meter: c.cast()?,
+                        });
+                        Ok(())
+                    })();
                 }
             }
             Ok(())
@@ -301,10 +305,11 @@ pub fn sessions(devices: &[Device]) -> Vec<Session> {
     out
 }
 
-fn process_path(pid: u32) -> String {
+/// Only the file name when Windows protects the process, as with some games.
+pub fn process_path(pid: u32) -> String {
     unsafe {
         let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
-            return String::new();
+            return process_name(pid);
         };
         let mut buf = [0u16; 1024];
         let mut len = buf.len() as u32;
@@ -312,19 +317,37 @@ fn process_path(pid: u32) -> String {
             QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len);
         let _ = CloseHandle(h);
         if r.is_err() {
-            String::new()
+            process_name(pid)
         } else {
             String::from_utf16_lossy(&buf[..len as usize])
         }
     }
 }
 
+fn process_name(pid: u32) -> String {
+    let mut name = String::new();
+    each_process(|e| {
+        if e.th32ProcessID == pid {
+            let len = e.szExeFile.iter().position(|c| *c == 0);
+            name = String::from_utf16_lossy(&e.szExeFile[..len.unwrap_or(e.szExeFile.len())]);
+        }
+    });
+    name
+}
+
 /// pid -> parent pid.
 pub fn parents() -> HashMap<u32, u32> {
     let mut out = HashMap::new();
+    each_process(|e| {
+        out.insert(e.th32ProcessID, e.th32ParentProcessID);
+    });
+    out
+}
+
+fn each_process(mut f: impl FnMut(&PROCESSENTRY32W)) {
     unsafe {
         let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
-            return out;
+            return;
         };
         let mut e = PROCESSENTRY32W {
             dwSize: size_of::<PROCESSENTRY32W>() as u32,
@@ -332,12 +355,11 @@ pub fn parents() -> HashMap<u32, u32> {
         };
         let mut ok = Process32FirstW(snap, &mut e).is_ok();
         while ok {
-            out.insert(e.th32ProcessID, e.th32ParentProcessID);
+            f(&e);
             ok = Process32NextW(snap, &mut e).is_ok();
         }
         let _ = CloseHandle(snap);
     }
-    out
 }
 
 /// The undocumented interface behind Windows' own "Volume mixer" output picker.
@@ -595,4 +617,50 @@ pub fn start_with_windows(on: bool) -> std::result::Result<(), String> {
         }
     };
     done.ok().map_err(|e| e.to_string())
+}
+
+/// Windows' own file picker. `save`: the name offered for a new file, else an existing one is
+/// opened. `None` when it is cancelled.
+pub fn pick_file(
+    owner: isize,
+    save: Option<String>,
+    label: &str,
+    extension: &str,
+) -> std::result::Result<Option<std::path::PathBuf>, String> {
+    use windows::Win32::Foundation::{ERROR_CANCELLED, HWND};
+    use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+    use windows::Win32::UI::Shell::*;
+    let pattern = HSTRING::from(format!("*.{extension}"));
+    let (label, extension) = (HSTRING::from(label), HSTRING::from(extension));
+    let pick = move || -> Result<Option<std::path::PathBuf>> {
+        unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+            let class = if save.is_some() {
+                &FileSaveDialog
+            } else {
+                &FileOpenDialog
+            };
+            let d: IFileDialog = CoCreateInstance(class, None, CLSCTX_ALL)?;
+            d.SetFileTypes(&[COMDLG_FILTERSPEC {
+                pszName: PCWSTR(label.as_ptr()),
+                pszSpec: PCWSTR(pattern.as_ptr()),
+            }])?;
+            d.SetDefaultExtension(&extension)?;
+            d.SetOptions(d.GetOptions()? | FOS_FORCEFILESYSTEM)?;
+            if let Some(name) = save {
+                d.SetFileName(&HSTRING::from(name))?;
+            }
+            match d.Show(Some(HWND(owner as *mut c_void))) {
+                Err(e) if e.code() == ERROR_CANCELLED.to_hresult() => return Ok(None),
+                r => r?,
+            }
+            Ok(Some(
+                take(d.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?).into(),
+            ))
+        }
+    };
+    // This window needs a thread of its own kind, see COINIT_APARTMENTTHREADED.
+    let done = std::thread::spawn(pick).join();
+    let done = done.map_err(|_| "le choix du fichier a échoué".to_string())?;
+    done.map_err(|e| format!("le choix du fichier a échoué : {e}"))
 }

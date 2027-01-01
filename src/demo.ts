@@ -41,9 +41,11 @@ export const demoSettings: Settings = {
     ],
   },
   voices: [
-    { name: "Normale", pitch: 0, robot: 0, radio: 0, echo: 0 }, { name: "Grave", pitch: -4, robot: 0, radio: 0, echo: 0 },
-    { name: "Démon", pitch: -10, robot: 30, radio: 0, echo: 35 }, { name: "Robot", pitch: 0, robot: 100, radio: 0, echo: 0 },
+    { name: "Normale", own: false, pitch: 0, robot: 0, radio: 0, echo: 0 }, { name: "Grave", own: false, pitch: -4, robot: 0, radio: 0, echo: 0 },
+    { name: "Démon", own: false, pitch: -10, robot: 30, radio: 0, echo: 35 }, { name: "Robot", own: false, pitch: 0, robot: 100, radio: 0, echo: 0 },
+    { name: "Ma voix de boss", own: true, pitch: -7, robot: 10, radio: 0, echo: 20 },
   ],
+  shortcuts: [{ keys: "Ctrl+Alt+KeyM", does: "mic", target: "" }, { keys: "F13", does: "sound", target: "Klaxon" }],
   sounds: ["Applaudissements", "Tambour", "Klaxon"].map((name) => ({ name, file: name })),
   graph: {
     nodes: [

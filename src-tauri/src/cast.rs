@@ -280,6 +280,19 @@ async fn launch(State(p): State<Page>, h: HeaderMap, body: String) -> Response {
     }
 }
 
+/// Shows the video, or hides it again. The sound goes on.
+pub fn toggle(app: &AppHandle) -> Result<(), String> {
+    let w = app
+        .get_webview_window(WINDOW)
+        .ok_or("Aucune vidéo : lance-la d'abord depuis ton téléphone, avec Caster.")?;
+    let done = if w.is_visible().unwrap_or(false) {
+        w.hide()
+    } else {
+        w.show().and_then(|()| w.set_focus())
+    };
+    done.map_err(|e| e.to_string())
+}
+
 fn open(app: &AppHandle, url: tauri::Url) -> tauri::Result<()> {
     if let Some(w) = app.get_webview_window(WINDOW) {
         return w.navigate(url);
@@ -291,8 +304,8 @@ fn open(app: &AppHandle, url: tauri::Url) -> tauri::Result<()> {
         .inner_size(800.0, 450.0)
         .user_agent(AGENT)
         .data_directory(data)
-        // Does not get in the way of a game.
-        .focused(false)
+        // Only the sound matters: the block has a button to watch.
+        .visible(false)
         .build()?;
     Ok(())
 }

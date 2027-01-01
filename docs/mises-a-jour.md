@@ -13,6 +13,8 @@ Au moindre écart, rien n'est installé.
 ## Publier une version
 Augmenter `version` dans `src-tauri/Cargo.toml` et `package.json`, puis pousser sur `main`. GitHub vérifie, compile, signe et publie.
 
+L'installeur `cascadio-setup.exe` ne sert qu'à la première installation : ensuite, seul `cascadio.exe` est remplacé. La liste des applications de Windows garde donc le numéro de la version installée au départ.
+
 ## La clé (une seule fois)
 La clé privée est dans `%USERPROFILE%\.cascadio-signing\cascadio.key`, hors du dépôt (`scripts/gen-signing-key.ps1` l'a créée). À faire avant la première publication :
 

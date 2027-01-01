@@ -22,10 +22,11 @@ Cascadio est une table de studio où le son descend : ce qui joue en haut, les s
 
 ## Installer
 
-1. Télécharge `cascadio.exe` depuis la [dernière release](https://github.com/williamloree/Cascadio/releases/latest).
-2. Range-le où tu veux, par exemple dans `%LOCALAPPDATA%\Programs\Cascadio\`, et lance-le.
+Télécharge `cascadio-setup.exe` depuis la [dernière release](https://github.com/williamloree/Cascadio/releases/latest) et lance-le. Cascadio arrive dans le menu Démarrer et se désinstalle depuis les paramètres de Windows, sans droits administrateur.
 
-Il n'y a pas d'installeur, et Cascadio se met ensuite à jour tout seul. Il faut Windows 10 (2004) ou 11, en 64 bits.
+Sans installation : télécharge `cascadio.exe`, range-le où tu veux et lance-le. Pour passer ensuite à l'installeur, quitte d'abord Cascadio (clic droit près de l'horloge), puis supprime l'ancien exe : tes réglages restent. Si « Lancer avec Windows » était coché, décoche-le et recoche-le.
+
+Dans les deux cas, Cascadio se met à jour tout seul et marche sans Internet, sauf YouTube, la recherche de sons, les mises à jour et l'installation de la sortie stream. Il faut Windows 10 (2004) ou 11, en 64 bits.
 
 L'exe n'a pas de certificat Microsoft : au premier lancement, SmartScreen peut afficher un avertissement. Pour vérifier le fichier, compare son empreinte à celle de `cascadio.exe.sha256` :
 
@@ -92,9 +93,21 @@ La première fois, Windows demande l'autorisation de passer le pare-feu : accept
 
 ### YouTube depuis le téléphone
 
-En haut, clique sur **YouTube du téléphone** : le bloc se pose sur la table, et ton PC apparaît dans l'appli YouTube, sous **Caster**. Relie le bloc à une sortie, comme une application, avec des effets si tu veux. La vidéo s'ouvre dans une petite fenêtre, et le téléphone la commande. Un double-clic sur le nom du bloc change le nom vu par les téléphones.
+En haut, clique sur **YouTube du téléphone** : le bloc se pose sur la table, et ton PC apparaît dans l'appli YouTube, sous **Caster**. Relie le bloc à une sortie, comme une application, avec des effets si tu veux. Seul le son arrive, commandé par le téléphone ; l'icône en forme d'œil, sur le bloc, montre ou cache la vidéo. Un double-clic sur le nom du bloc change le nom vu par les téléphones.
 
 Le téléphone et le PC doivent être sur le même réseau. Tant que le bloc est sur la table, toute personne de ce réseau peut lancer une vidéo : retire le bloc pour disparaître de la liste. Cette fonction dépend de YouTube, qui peut la changer sans prévenir.
+
+### Tes voix
+
+Règle le bloc **Modificateur de voix**, ouvre le panneau **Voix**, donne un nom et clique sur **Enregistrer**. L'icône de partage met la voix dans un petit fichier `.cascadio-voix`, à envoyer à qui tu veux ; **Importer une voix** ajoute celle d'un autre.
+
+### Raccourcis clavier
+
+Menu ☰, **Raccourcis clavier** : une combinaison pour chaque son, chaque voix, « Arrêter tous les sons » et le micro. Ils marchent dans tous les programmes. Celui du micro coupe ou rouvre les micros de la table ou, s'il n'y en a pas, le micro par défaut de Windows.
+
+### Sauvegarder, changer de PC
+
+Menu ☰, **Tout sauvegarder** met les schémas, les voix, les raccourcis, l'écran de la tablette, les sons et les images dans un fichier `.cascadio`. **Restaurer** remplace tout ; les réglages d'avant sont gardés dans `avant-restauration.cascadio`, à côté de `config.json`. Sur un autre PC, les sorties et les micros sont différents : remplace leurs blocs.
 
 ### Appareils audio
 
@@ -136,6 +149,8 @@ Le déplacement passe par une interface de Windows que Microsoft ne documente pa
 | `src-tauri/src/engine.rs` | Applique le plan et rend tout à l'arrêt |
 | `src-tauri/src/win.rs` | Les appels à Windows |
 | `src-tauri/src/updater.rs` | Mises à jour signées |
+| `src-tauri/src/backup.rs` | Sauvegarde et restauration en un fichier |
+| `src-tauri/windows/hooks.nsi` | L'installeur ferme Cascadio proprement |
 | `src/` | L'interface (React, React Flow, Tailwind) |
 
 ## Ce que ça coûte
@@ -172,7 +187,7 @@ Il faut Rust stable, Node LTS, pnpm et la chaîne d'outils MSVC.
 ```powershell
 pnpm install
 pnpm tauri dev                 # développement
-pnpm tauri build --no-bundle   # src-tauri\target\release\cascadio.exe
+pnpm tauri build               # src-tauri\target\release\cascadio.exe, et l'installeur dans bundle\nsis
 ```
 
 `pnpm dev`, puis http://localhost:1430, montre l'interface avec des données d'exemple.

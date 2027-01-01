@@ -19,7 +19,7 @@ use tokio::sync::oneshot;
 use crate::auth::{Auth, Refused, SESSION_SECONDS};
 use crate::sounds::Sound;
 use crate::updater::sha256_hex;
-use crate::voice;
+use crate::voice::{self, Preset};
 
 const PORTS: std::ops::Range<u16> = 4680..4690;
 const COOKIE: &str = "cascadio";
@@ -34,6 +34,8 @@ pub enum Does {
     Stop,
     /// An effect of the open setup.
     Block,
+    /// Mutes the microphones, or opens them again. Only from a keyboard shortcut.
+    Mic,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -105,7 +107,7 @@ impl Default for Tablet {
 
 impl Tablet {
     /// Drops what is outside the grid, on another button, or no longer exists.
-    pub fn clean(&mut self, sounds: &[Sound]) {
+    pub fn clean(&mut self, sounds: &[Sound], voices: &[Preset]) {
         self.rows = self.rows.clamp(1, MAX_SIDE);
         self.cols = self.cols.clamp(1, MAX_SIDE);
         let (rows, cols, mut taken) = (self.rows, self.cols, vec![]);
@@ -118,7 +120,7 @@ impl Tablet {
                 && b.col < cols
                 && color
                 // A block may belong to another setup: it stays.
-                && (b.does == Does::Block || b.label(sounds).is_some())
+                && (b.does == Does::Block || b.label(sounds, voices).is_some())
                 && b.target.len() <= 400
                 && !taken.contains(&(b.row, b.col));
             taken.push((b.row, b.col));
@@ -128,16 +130,26 @@ impl Tablet {
 }
 
 impl Button {
-    pub fn label<'a>(&self, sounds: &'a [Sound]) -> Option<&'a str> {
-        match self.does {
-            Does::Sound => {
-                let s = sounds.iter().find(|s| s.file == self.target);
-                s.map(|s| s.name.as_str())
-            }
-            Does::Voice => voice::find(&self.target).map(|v| v.name),
-            Does::Stop => Some("Tout arrêter"),
-            Does::Block => None,
+    pub fn label<'a>(&self, sounds: &'a [Sound], voices: &'a [Preset]) -> Option<&'a str> {
+        label(self.does, &self.target, sounds, voices)
+    }
+}
+
+/// Name of what a button or a shortcut does, if it still exists.
+pub fn label<'a>(
+    does: Does,
+    target: &str,
+    sounds: &'a [Sound],
+    voices: &'a [Preset],
+) -> Option<&'a str> {
+    match does {
+        Does::Sound => {
+            let s = sounds.iter().find(|s| s.file == target);
+            s.map(|s| s.name.as_str())
         }
+        Does::Voice => voice::find(voices, target).map(|v| &*v.name),
+        Does::Stop => Some("Tout arrêter"),
+        Does::Block | Does::Mic => None,
     }
 }
 
@@ -435,13 +447,14 @@ mod tests {
                 button(0, 1, Does::Sound, "gone"),
                 button(0, 2, Does::Stop, ""),
                 button(1, 0, Does::Voice, "Robot"),
+                button(2, 1, Does::Mic, ""),
                 button(2, 0, Does::Block, "gain:1"),
                 red,
             ],
             ..Default::default()
         };
-        t.clean(&sounds);
-        let left: Vec<_> = t.buttons.iter().map(|b| b.label(&sounds)).collect();
+        t.clean(&sounds, &[]);
+        let left: Vec<_> = t.buttons.iter().map(|b| b.label(&sounds, &[])).collect();
         assert_eq!(left, [Some("Bravo"), Some("Robot"), None]);
         assert_eq!((t.rows, t.cols), (MAX_SIDE, 2));
     }
@@ -464,7 +477,7 @@ mod tests {
             buttons: vec![b],
             ..Default::default()
         };
-        t.clean(&[]);
+        t.clean(&[], &[]);
         assert!(t.buttons[0].image.is_none());
         std::fs::remove_dir_all(dir).unwrap();
     }

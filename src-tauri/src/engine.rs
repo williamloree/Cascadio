@@ -8,13 +8,14 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{IMMDeviceEnumerator, IMMNotificationClient, eCapture, eRender};
 
 use crate::cable;
 use crate::cast;
 use crate::dsp::Frame;
 use crate::mixer::{Dest, Mixer};
-use crate::model::{Config, Graph};
+use crate::model::{Config, Graph, Kind};
 use crate::plan::{Plan, SILENT, World, has_ancestor, plan};
 use crate::win::{self, Device, Policy, Session};
 
@@ -42,6 +43,8 @@ pub enum Cmd {
         volume: Option<f32>,
         muted: Option<bool>,
     },
+    /// The microphones of the open setup, or the one of Windows when there is none.
+    ToggleMics,
     Record {
         id: String,
         on: bool,
@@ -158,6 +161,31 @@ pub fn exe_of(path: &str) -> String {
     path.rsplit('\\').next().unwrap_or(path).to_lowercase()
 }
 
+/// Draws the windows of many apps, and plays their sound.
+const WEBVIEW: &str = "msedgewebview2.exe";
+
+/// The app a web view belongs to: the first parent that is not a web view.
+fn host(mut pid: u32, parents: &HashMap<u32, u32>, path: impl Fn(u32) -> String) -> Option<String> {
+    // Bounded: Windows reuses pids, so the chain may loop.
+    for _ in 0..32 {
+        pid = *parents.get(&pid)?;
+        let p = path(pid);
+        if exe_of(&p) != WEBVIEW {
+            return (!p.is_empty()).then_some(p);
+        }
+    }
+    None
+}
+
+/// A setup made when every web view was one app keeps working, and what it changed is given back.
+fn one_webview(c: &Config) -> bool {
+    std::iter::once(&c.graph)
+        .chain(c.profiles.values())
+        .any(|g| g.nodes.iter().any(|n| n.key == WEBVIEW))
+        || c.previous.contains_key(WEBVIEW)
+        || c.silenced.contains_key(WEBVIEW)
+}
+
 /// Runs until `Cmd::Quit`. The levels are only read and published while `visible`.
 pub fn run(
     shared: Arc<Shared>,
@@ -248,9 +276,10 @@ pub fn run(
     };
     e.mixers.clear();
     if restore {
+        // First: it may be asked before anything was read.
+        e.scan();
         e.graph = Graph::default();
         e.recording.clear();
-        e.scan_sessions();
         e.route(&Plan::default());
     }
     if let Some(w) = &e.watch {
@@ -293,14 +322,18 @@ impl Engine {
     fn scan_sessions(&mut self) {
         self.sessions = win::sessions(&self.outputs);
         // Our YouTube window plays from a process that other apps also have.
-        let page = |s: &Session| exe_of(&s.path) == "msedgewebview2.exe";
+        let page = |s: &Session| exe_of(&s.path) == WEBVIEW;
         let pages = self.sessions.iter().any(page);
         if pages {
             self.parents = win::parents();
             let own = BTreeSet::from([std::process::id()]);
+            let together = one_webview(&self.shared.config.lock().unwrap());
             for s in self.sessions.iter_mut().filter(|s| page(s)) {
                 if has_ancestor(s.pid, &own, &self.parents) {
                     s.path = cast::APP.into();
+                } else if !together && let Some(app) = host(s.pid, &self.parents, win::process_path)
+                {
+                    s.path = app;
                 }
             }
         }
@@ -555,6 +588,27 @@ impl Engine {
                     }
                 }
             }
+            Cmd::ToggleMics => {
+                // Not `self.graph`, which is empty during a pause.
+                let c = self.shared.config.lock().unwrap();
+                let placed = |d: &&Device| {
+                    let mut nodes = c.graph.nodes.iter();
+                    nodes.any(|n| n.kind == Kind::Mic && n.key == d.id)
+                };
+                let mut mics: Vec<_> = self.mics.iter().filter(placed).collect();
+                if mics.is_empty() {
+                    let default = self.default_mic.as_ref();
+                    mics.extend(self.mics.iter().find(|d| Some(&d.id) == default));
+                }
+                let all: Vec<_> = mics.iter().filter_map(|d| d.volume.as_ref()).collect();
+                // One still open: all are muted.
+                let open =
+                    |v: &&IAudioEndpointVolume| !unsafe { v.GetMute() }.is_ok_and(|m| m.as_bool());
+                let mute = all.iter().any(open);
+                for v in all {
+                    let _ = unsafe { v.SetMute(mute, none) };
+                }
+            }
             Cmd::Apply | Cmd::Record { .. } | Cmd::Quit { .. } => {}
         }
     }
@@ -657,5 +711,34 @@ impl Engine {
             metrics,
             error: self.error.clone(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::tests::node;
+
+    #[test]
+    fn a_web_view_takes_the_name_of_its_app() {
+        let path = |pid| match pid {
+            1 => "C:\\app\\Compagnon.exe".to_string(),
+            2 | 3 | 5 => "C:\\edge\\msedgewebview2.exe".to_string(),
+            _ => String::new(),
+        };
+        let parents = HashMap::from([(3, 2), (2, 1), (5, 9), (6, 7), (7, 6)]);
+        assert_eq!(host(3, &parents, path), Some(path(1)));
+        assert_eq!(host(5, &parents, path), None, "its app is gone");
+        assert_eq!(host(1, &parents, path), None);
+
+        let mut c = Config::default();
+        assert!(!one_webview(&c));
+        c.silenced.insert(WEBVIEW.into(), vec![]);
+        assert!(one_webview(&c));
+        let mut c = Config::default();
+        let mut g = Graph::default();
+        g.nodes.push(node(WEBVIEW, Kind::App));
+        c.profiles.insert("Autre".into(), g);
+        assert!(one_webview(&c));
     }
 }

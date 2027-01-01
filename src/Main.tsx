@@ -12,6 +12,7 @@ import { effect } from "./effects";
 import { addNode, canConnect, connect, inputsOf, insertEffect, linkId, pairOf, patchNode, reaches, removeNodes } from "./graph";
 import { Problem } from "./parts";
 import { DRAG, Effects, Outputs, Sources, type Item } from "./Shelves";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 import { SoundPanel } from "./SoundPanel";
 import { TabletPage } from "./TabletPage";
 import { TopBar, type Panel } from "./TopBar";
@@ -28,6 +29,7 @@ export function Main() {
   const problem = useProblem();
   const dialog = useRef<HTMLDialogElement>(null);
   const devices = useRef<HTMLDialogElement>(null);
+  const keys = useRef<HTMLDialogElement>(null);
   const { settings, undo, redo } = cascadio;
   const [panel, setPanel] = useState<Panel>("");
 
@@ -47,7 +49,7 @@ export function Main() {
   if (!settings) return problem ? <Problem text={problem} /> : null;
   return (
     <div className="flex h-full flex-col">
-      <TopBar {...cascadio} settings={settings} panel={panel} setPanel={setPanel} />
+      <TopBar {...cascadio} settings={settings} panel={panel} setPanel={setPanel} onKeys={() => keys.current?.showModal()} />
       {problem && <Problem text={problem} />}
       {panel === "tablet" ? <TabletPage settings={settings} /> : (
         <ReactFlowProvider key={settings.profile}>
@@ -57,6 +59,7 @@ export function Main() {
       )}
       <DevicesDialog ref={devices} />
       <CableDialog ref={dialog} />
+      <ShortcutsDialog ref={keys} settings={settings} />
     </div>
   );
 }

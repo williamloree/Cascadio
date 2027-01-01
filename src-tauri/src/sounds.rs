@@ -131,12 +131,20 @@ pub fn try_out(path: &str) -> Result<(), String> {
 /// Downloads a search result; it is only kept if it can be played.
 pub fn download(path: &str, dir: &Path) -> Result<String, String> {
     let data = fetch(path)?;
-    decode(data.clone())?;
+    check(&data)?;
     let file = file_of(path);
     std::fs::create_dir_all(dir)
         .and_then(|()| std::fs::write(file_path(dir, &file), data))
         .map_err(|e| format!("son non enregistré : {e}"))?;
     Ok(file)
+}
+
+/// Small enough, and it can be played.
+pub fn check(data: &[u8]) -> Result<(), String> {
+    if data.len() > MAX_FILE {
+        return Err("ce son est trop gros".into());
+    }
+    decode(data.to_vec()).map(drop)
 }
 
 pub fn file_path(dir: &Path, file: &str) -> PathBuf {

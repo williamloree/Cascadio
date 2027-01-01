@@ -6,7 +6,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::sounds::Sound;
-use crate::tablet::Tablet;
+use crate::tablet::{self, Does, Tablet};
+use crate::voice::Preset;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Source {
@@ -291,6 +292,34 @@ impl Graph {
     }
 }
 
+/// Works in every program. `keys`: `Ctrl+Alt+KeyA`, `F13`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Shortcut {
+    pub keys: String,
+    pub does: Does,
+    /// Same as for a button of the tablet.
+    pub target: String,
+}
+
+/// Two modifiers, or an F key alone: anything else would take a key away from other programs.
+/// Same rule as `src/keys.ts`.
+pub fn keys_ok(keys: &str) -> bool {
+    let mut parts: Vec<&str> = keys.split('+').collect();
+    let key = parts.pop().unwrap_or("");
+    let one = |s: &str, ok: fn(&u8) -> bool| s.len() == 1 && s.as_bytes().iter().all(ok);
+    let f = key.strip_prefix('F').and_then(|n| n.parse().ok());
+    let f = f.is_some_and(|n: u8| (1..=24).contains(&n) && key == format!("F{n}"));
+    let letter = key.strip_prefix("Key");
+    let letter = letter.is_some_and(|k| one(k, u8::is_ascii_uppercase));
+    let digit = key.strip_prefix("Digit");
+    let digit = digit.is_some_and(|k| one(k, u8::is_ascii_digit));
+    let order: Vec<_> = ["Ctrl", "Alt", "Shift"]
+        .into_iter()
+        .filter(|m| parts.contains(m))
+        .collect();
+    (f || letter || digit) && order == parts && (parts.len() >= 2 || f && parts.is_empty())
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -301,6 +330,9 @@ pub struct Config {
     pub profiles: BTreeMap<String, Graph>,
     /// The soundboard, common to every setup.
     pub sounds: Vec<Sound>,
+    /// Made by the user, after the ready-made ones.
+    pub voices: Vec<Preset>,
+    pub shortcuts: Vec<Shortcut>,
     pub tablet: Tablet,
     /// Output each moved app had before us (`None`: Windows default), until it is given back.
     pub previous: BTreeMap<String, Option<String>>,
@@ -316,6 +348,8 @@ impl Default for Config {
             profile: "Principal".into(),
             profiles: BTreeMap::new(),
             sounds: vec![],
+            voices: vec![],
+            shortcuts: vec![],
             tablet: Tablet::default(),
             previous: BTreeMap::new(),
             silenced: BTreeMap::new(),
@@ -330,20 +364,34 @@ impl Config {
         };
         let parsed = serde_json::from_str::<Self>(&text)
             .map_err(|e| e.to_string())
-            .and_then(|mut c| {
-                for g in std::iter::once(&mut c.graph).chain(c.profiles.values_mut()) {
-                    g.upgrade();
-                    g.check()?;
-                }
-                c.sounds.retain(Sound::valid);
-                c.tablet.clean(&c.sounds);
-                Ok(c)
-            });
+            .and_then(Self::checked);
         parsed.unwrap_or_else(|e| {
             eprintln!("config.json is invalid, set aside: {e}");
             let _ = std::fs::rename(path, path.with_extension("json.invalide"));
             Self::default()
         })
+    }
+
+    /// What was read from a file, once it is safe to use.
+    pub fn checked(mut self) -> Result<Self, String> {
+        for g in std::iter::once(&mut self.graph).chain(self.profiles.values_mut()) {
+            g.upgrade();
+            g.check()?;
+        }
+        self.sounds.retain(Sound::valid);
+        self.voices.retain(Preset::valid);
+        self.clean();
+        Ok(self)
+    }
+
+    /// Drops the buttons and the shortcuts of what no longer exists.
+    pub fn clean(&mut self) {
+        let (sounds, voices) = (&self.sounds, &self.voices);
+        self.tablet.clean(sounds, voices);
+        self.shortcuts.retain(|s| {
+            let known = tablet::label(s.does, &s.target, sounds, voices).is_some();
+            keys_ok(&s.keys) && (s.does == Does::Mic || known)
+        });
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
@@ -500,6 +548,48 @@ pub mod tests {
         assert!(g.press("a", None).is_err() && g.press("gone", None).is_err());
         g.links.clear();
         assert!(g.press("s", None).is_err() && g.check().is_ok());
+    }
+
+    #[test]
+    fn shortcuts_leave_ordinary_keys_alone_and_go_with_what_they_do() {
+        for ok in ["Ctrl+Alt+KeyA", "Ctrl+Shift+Digit1", "F13", "Alt+Shift+F5"] {
+            assert!(keys_ok(ok), "{ok}");
+        }
+        for bad in [
+            "KeyA",
+            "Shift+KeyA",
+            "Ctrl+KeyC",
+            "Alt+F4",
+            "F25",
+            "F0",
+            "F01",
+            "Alt+Ctrl+KeyA",
+            "Ctrl+Ctrl+KeyA",
+            "Ctrl+Alt+",
+            "",
+            "Ctrl+Alt+Keya",
+            "Ctrl+Alt+Enter",
+        ] {
+            assert!(!keys_ok(bad), "{bad}");
+        }
+        let key = |keys: &str, does, target: &str| Shortcut {
+            keys: keys.into(),
+            does,
+            target: target.into(),
+        };
+        let mut c = Config {
+            shortcuts: vec![
+                key("F13", Does::Mic, ""),
+                key("F14", Does::Voice, "Robot"),
+                key("F15", Does::Voice, "Partie"),
+                key("F16", Does::Sound, "gone"),
+                key("KeyA", Does::Stop, ""),
+            ],
+            ..Default::default()
+        };
+        c.clean();
+        let left: Vec<_> = c.shortcuts.iter().map(|s| s.keys.as_str()).collect();
+        assert_eq!(left, ["F13", "F14"]);
     }
 
     #[test]

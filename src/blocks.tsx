@@ -1,5 +1,5 @@
 import { BaseEdge, Handle, Position, getBezierPath, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
-import { Cast, Circle, Disc3, FolderOpen, Headphones, Mic, MicOff, Music, Pencil, Radio, Split, Square, Volume2, VolumeX, X } from "lucide-react";
+import { Cast, Circle, Disc3, Eye, FolderOpen, Headphones, Mic, MicOff, Music, Pencil, Radio, Split, Square, Volume2, VolumeX, X } from "lucide-react";
 import { createContext, useCallback, useContext, useState } from "react";
 import { run, useLive } from "./api";
 import { effect, type Param } from "./effects";
@@ -129,7 +129,9 @@ function CastBlock({ node }: { node: GraphNode }) {
   const { patch } = useContext(EditContext);
   const level = useCallback((s: State) => s.levels[node.id], [node.id]);
   return (
-    <Module node={node} width="w-60" title={node.name} detail="YouTube du téléphone" icon={<Cast size={24} aria-hidden />}>
+    <Module node={node} width="w-60" title={node.name} detail="YouTube du téléphone" icon={<Cast size={24} aria-hidden />}
+      action={<button className="nodrag soft grid size-6 shrink-0 place-items-center rounded hover:bg-black/10" aria-label="Voir ou cacher la vidéo" title="Voir ou cacher la vidéo"
+        onClick={() => run("toggle_video")}><Eye size={16} /></button>}>
       <p className="soft text-xs">Dans l'appli YouTube, touche Caster puis choisis « {node.name} ». Même Wi-Fi que ce PC.</p>
       <Fader label="Volume" {...percent} max={200} value={(node.params.volume ?? 1) * 100} level={level}
         onChange={(v) => patch(node.id, { params: { ...node.params, volume: v / 100 } }, `${node.id}.volume`)} />

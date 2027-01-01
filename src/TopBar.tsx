@@ -1,14 +1,14 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { FolderOpen, Menu, Minus, Music, Plus, RefreshCw, Speech, Square, Tablet, Trash2, X } from "lucide-react";
+import { Archive, ArchiveRestore, FolderOpen, Keyboard, Menu, Minus, Music, Plus, RefreshCw, Speech, Square, Tablet, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DEMO, call, run, useLive, type useCascadio } from "./api";
 import { clock } from "./parts";
 import type { Settings } from "./types";
 
-type Props = Pick<ReturnType<typeof useCascadio>, "setEnabled" | "profile"> & { settings: Settings; panel: Panel; setPanel: (p: Panel) => void };
+type Props = Pick<ReturnType<typeof useCascadio>, "setEnabled" | "profile"> & { settings: Settings; panel: Panel; setPanel: (p: Panel) => void; onKeys: () => void };
 export type Panel = "" | "sounds" | "voice" | "tablet";
 
-export function TopBar({ settings, setEnabled, profile, panel, setPanel }: Props) {
+export function TopBar({ settings, setEnabled, profile, panel, setPanel, onKeys }: Props) {
   return (
     <header data-tauri-drag-region className="flex h-13 shrink-0 items-center gap-4 pl-4 pr-2">
       <Logo />
@@ -22,7 +22,7 @@ export function TopBar({ settings, setEnabled, profile, panel, setPanel }: Props
       </div>
       <Power on={settings.enabled} onChange={setEnabled} />
       <div className="flex">
-        <AppMenu version={settings.version} />
+        <AppMenu version={settings.version} onKeys={onKeys} />
         <WindowButtons />
       </div>
     </header>
@@ -118,7 +118,7 @@ export function Remove({ name, onConfirm }: { name: string; onConfirm: () => voi
         onClick={() => setSure(true)}><Trash2 size={13} /></button>;
 }
 
-function AppMenu({ version }: { version: string }) {
+function AppMenu({ version, onKeys }: { version: string; onKeys: () => void }) {
   const [auto, setAuto] = useState(false);
   useEffect(() => { void call<boolean>("get_autostart").then((v) => setAuto(!!v)); }, []);
   return (
@@ -131,9 +131,26 @@ function AppMenu({ version }: { version: string }) {
           Lancer avec Windows
         </label>
         <button className="menu-item" onClick={() => run("open_recordings")}><FolderOpen size={16} />Ouvrir les enregistrements</button>
+        <button className="menu-item" popoverTarget="menu" popoverTargetAction="hide" onClick={onKeys}><Keyboard size={16} />Raccourcis clavier</button>
+        <Backup />
         <UpdateButton />
         <p className="px-3 py-2 text-xs text-coal2">Version {version}, mises à jour automatiques</p>
       </div>
+    </>
+  );
+}
+
+function Backup() {
+  const [said, setSaid] = useState("");
+  const wait = (job: Promise<string>) => { setSaid(""); job.then(setSaid, (e) => setSaid(String(e))); };
+  return (
+    <>
+      <button className="menu-item" title="Schémas, voix, sons, tablette et raccourcis, dans un seul fichier"
+        onClick={() => wait(call<boolean>("export_backup").then((done) => (done ? "Sauvegarde enregistrée." : "")))}><Archive size={16} />Tout sauvegarder</button>
+      <button className="menu-item" title="Remplace tous les réglages actuels, qui sont gardés dans un fichier à part"
+        onClick={() => wait(call<string | null>("restore_backup").then((kept) => (kept ? `Sauvegarde restaurée. Tes anciens réglages : ${kept}` : "")))}>
+        <ArchiveRestore size={16} />Restaurer (remplace tout)</button>
+      <p role="status" className="max-w-60 break-words px-3 text-xs empty:hidden">{said}</p>
     </>
   );
 }

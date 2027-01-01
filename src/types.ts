@@ -9,12 +9,14 @@ export type GraphNode = {
 /** One cable is one channel: 0 left, 1 right. */
 export type Link = { from: string; to: string; out: number; into: number };
 export type Graph = { nodes: GraphNode[]; links: Link[] };
-export type Settings = { graph: Graph; enabled: boolean; profile: string; profiles: string[]; sounds: Sound[]; voices: Voice[]; tablet: Tablet; version: string };
-/** A ready-made voice: its name, then the settings of the block. */
-export type Voice = { name: string; pitch: number; robot: number; radio: number; echo: number };
+export type Settings = { graph: Graph; enabled: boolean; profile: string; profiles: string[]; sounds: Sound[]; voices: Voice[]; shortcuts: Shortcut[]; tablet: Tablet; version: string };
+/** A voice: its name, then the settings of the block. `own`: made by the user. */
+export type Voice = { name: string; own: boolean; pitch: number; robot: number; radio: number; echo: number };
 /** `target`: file of a sound, name of a voice, id of a block. */
 export type PadButton = { row: number; col: number; color: string; does: "sound" | "voice" | "stop" | "block"; target: string; image?: string | null };
 export type Tablet = { on: boolean; rows: number; cols: number; buttons: PadButton[] };
+/** Same `target` as a button of the tablet. */
+export type Shortcut = { keys: string; does: "sound" | "voice" | "stop" | "mic"; target: string };
 export type Sound = { name: string; file: string };
 
 export type Level = [number, number];
