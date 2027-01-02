@@ -23,6 +23,8 @@ Lire le son des applications reliées et des micros placés sur le schéma, chan
 - Bloc YouTube (ajouté le 31/12/2026, hors de la revue du 30/12) : rien n'est ouvert tant qu'il n'est pas sur la table. Un appareil du réseau ne peut faire ouvrir que la page télé de `www.youtube.com`, jamais une autre adresse. Les sites web sont refusés (`Host` et `Origin` vérifiés). La fenêtre a son propre dossier de données et aucun droit sur Cascadio.
 - Voix et sauvegardes importées (ajoutées le 01/01/2027, hors de la revue du 30/12) : le fichier est choisi dans la fenêtre de Windows, jamais par la page. Taille, réglages, sons et images sont contrôlés avant d'être écrits. Une sauvegarde ne peut pas allumer la page tablette.
 - Raccourcis clavier (ajoutés le 01/01/2027, hors de la revue du 30/12) : Windows ne transmet à Cascadio que les combinaisons choisies, pas le reste de la frappe.
+- Onglets du navigateur (ajoutés le 02/01/2027, hors de la revue du 30/12) : éteints au départ. Le port 4700 n'écoute que ce PC, et n'accepte que l'extension de Cascadio (`Origin` vérifié) : un site ne peut pas s'y connecter. L'extension n'a pas accès aux pages ; elle ne lit que le son de l'onglet où tu cliques, et ne l'envoie qu'à ce PC.
+- Volumes sur la tablette (ajoutés le 02/01/2027) : un appareil connecté ne règle que les sorties et les micros placés sur l'écran.
 - VB-CABLE : HTTPS et empreinte SHA-256 fixée dans le programme.
 - Dépendances : aucune faille connue le 30/12/2026 (`pnpm audit`, base OSV pour Rust). Trois composants signalés « non maintenus » servent à Linux, pas à l'exe Windows.
 
@@ -31,5 +33,7 @@ Lire le son des applications reliées et des micros placés sur le schéma, chan
 - La page tablette est en HTTP : sur un Wi-Fi écouté, le code et la session peuvent être lus. Ils ne donnent accès qu'aux boutons placés.
 - Un programme malveillant déjà lancé sur ta session peut modifier les réglages, l'exe, ou échanger l'installateur de VB-CABLE juste avant la question de Windows. Il a déjà les mêmes droits que toi.
 - Une sauvegarde reçue de quelqu'un peut contenir le bloc YouTube, qui se montre alors sur le réseau si Cascadio est en marche.
+- Un programme lancé sur ce PC peut se faire passer pour l'extension et envoyer du son, comme n'importe quelle application.
+- Un micro placé sur l'écran de la tablette peut être rouvert depuis la tablette.
 - L'exe n'a pas de certificat Microsoft : SmartScreen avertit au premier lancement.
 - Qui vole la clé de signature **et** le compte GitHub peut publier une fausse version. Active la double authentification sur GitHub.

@@ -1,5 +1,5 @@
 import { BaseEdge, Handle, Position, getBezierPath, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
-import { Cast, Circle, Disc3, Eye, FolderOpen, Headphones, Mic, MicOff, Music, Pencil, Radio, Split, Square, Volume2, VolumeX, X } from "lucide-react";
+import { Cast, Circle, Disc3, Eye, FolderOpen, Globe, Headphones, Mic, MicOff, Music, Pencil, Radio, Split, Square, Volume2, VolumeX, X } from "lucide-react";
 import { createContext, useCallback, useContext, useState } from "react";
 import { run, useLive } from "./api";
 import { effect, type Param } from "./effects";
@@ -139,10 +139,24 @@ function CastBlock({ node }: { node: GraphNode }) {
   );
 }
 
+/** Chosen in the browser, with the extension. */
+function TabBlock({ node }: { node: GraphNode }) {
+  const { patch } = useContext(EditContext);
+  const here = useLive((s) => s.tabs.includes(node.key));
+  const level = useCallback((s: State) => s.levels[node.id], [node.id]);
+  return (
+    <Module node={node} width="w-60" title={node.name} detail={here ? "Onglet du navigateur" : "Clique sur l'icône Cascadio dans cet onglet"} dim={!here}
+      icon={<Globe size={24} aria-hidden />}>
+      <Fader label="Volume" {...percent} max={200} value={(node.params.volume ?? 1) * 100} level={level}
+        onChange={(v) => patch(node.id, { params: { ...node.params, volume: v / 100 } }, `${node.id}.volume`)} />
+    </Module>
+  );
+}
+
 function OutputBlock({ node }: { node: GraphNode }) {
   const o = useLive((s) => {
     const x = s.outputs.find((y) => y.id === node.key);
-    return x && { volume: x.volume, muted: x.muted, default: x.default, stream: x.stream };
+    return x && { volume: x.volume, muted: x.muted, default: x.default, stream: x.stream, hardware: x.hardware };
   });
   const level = useCallback((s: State) => s.outputs.find((x) => x.id === node.key)?.level, [node.key]);
   const [device, role] = splitName(node.name);
@@ -154,7 +168,7 @@ function OutputBlock({ node }: { node: GraphNode }) {
       {o && (
         <div className="flex gap-2">
           <Mute on={o.muted} name={name} onClick={() => run("set_device", { id: node.key, muted: !o.muted })} />
-          <Fader label="Volume" {...percent} value={o.volume * 100} level={level}
+          <Fader label={o.hardware ? "Volume de l'appareil" : "Volume de Windows"} {...percent} value={o.volume * 100} level={level}
             onChange={(v) => run("set_device", { id: node.key, volume: v / 100 })} />
         </div>
       )}
@@ -241,6 +255,7 @@ export function Block({ data: { node, streams } }: NodeProps<BlockNode>) {
   if (node.kind === "mic") return <DeviceMenu id={node.key}><MicBlock node={node} /></DeviceMenu>;
   if (node.kind === "sounds") return <SoundsBlock node={node} />;
   if (node.kind === "cast") return <CastBlock node={node} />;
+  if (node.kind === "tab") return <TabBlock node={node} />;
   if (node.kind === "output") return <DeviceMenu id={node.key}><OutputBlock node={node} /></DeviceMenu>;
   if (node.kind === "record") return <RecordBlock node={node} />;
   if (node.kind === "switch") return <SwitchBlock node={node} />;

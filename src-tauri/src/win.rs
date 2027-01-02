@@ -22,6 +22,8 @@ pub struct Device {
     pub name: String,
     pub volume: Option<IAudioEndpointVolume>,
     pub meter: Option<IAudioMeterInformation>,
+    /// Its volume is set in the device itself, not by Windows.
+    pub hardware: bool,
     manager: Option<IAudioSessionManager2>,
     watch: Option<IAudioSessionNotification>,
 }
@@ -177,10 +179,13 @@ pub fn devices(
                 let w: IAudioSessionNotification = Watch(flag.clone()).into();
                 m.RegisterSessionNotification(&w).ok().map(|()| w)
             });
+            let volume: Option<IAudioEndpointVolume> = raw.Activate(CLSCTX_ALL, None).ok();
+            let own = volume.as_ref().and_then(|v| v.QueryHardwareSupport().ok());
             out.push(Device {
                 id: take(id),
                 name: prop(&raw, &PKEY_Device_FriendlyName).unwrap_or_default(),
-                volume: raw.Activate(CLSCTX_ALL, None).ok(),
+                hardware: own.is_some_and(|s| s & ENDPOINT_HARDWARE_SUPPORT_VOLUME != 0),
+                volume,
                 meter: raw.Activate(CLSCTX_ALL, None).ok(),
                 manager,
                 watch,
@@ -190,10 +195,18 @@ pub fn devices(
     }
 }
 
+/// The volume of an output or a microphone, while it is plugged.
+pub fn volume_of(id: &str) -> Result<IAudioEndpointVolume> {
+    unsafe {
+        let device = enumerator()?.GetDevice(&HSTRING::from(id))?;
+        device.Activate(CLSCTX_ALL, None)
+    }
+}
+
 #[derive(serde::Serialize)]
 pub struct Switch {
-    id: String,
-    name: String,
+    pub id: String,
+    pub name: String,
     mic: bool,
     pub on: bool,
 }
@@ -214,6 +227,16 @@ pub fn switches() -> Result<Vec<Switch>> {
         };
         Ok((0..list.GetCount()?).filter_map(|i| one(i).ok()).collect())
     }
+}
+
+/// Two notes that go down when the microphones are muted, up when they open again.
+pub fn mic_notes(muted: bool) {
+    let notes = if muted { [660, 440] } else { [440, 660] };
+    std::thread::spawn(move || {
+        for n in notes {
+            let _ = unsafe { windows::Win32::System::Diagnostics::Debug::Beep(n, 90) };
+        }
+    });
 }
 
 /// Calls one method of the interface behind Windows' sound settings, on a device it has just
@@ -425,7 +448,7 @@ impl Policy {
                 .ok()
                 .ok()?;
             let s: HSTRING = std::mem::transmute(h);
-            let s = s.to_string();
+            let s = s.to_string_lossy();
             Some(
                 s.strip_prefix(PREFIX)?
                     .strip_suffix(RENDER_SUFFIX)?

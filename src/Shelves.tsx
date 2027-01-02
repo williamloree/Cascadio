@@ -1,4 +1,4 @@
-import { Cast, Check, Disc3, Headphones, Mic, Music, Plus, Radio, SlidersHorizontal } from "lucide-react";
+import { Cast, Check, Disc3, Globe, Headphones, Mic, Music, Plus, Radio, SlidersHorizontal } from "lucide-react";
 import { useLive } from "./api";
 import { EFFECTS } from "./effects";
 import { splitName } from "./graph";
@@ -38,7 +38,8 @@ const SHELF = "shelf flex h-14 shrink-0 items-center gap-2 overflow-x-auto bg-we
 const LABEL = "w-[76px] shrink-0 text-sm text-mute";
 
 /** What plays, at the top of the desk. */
-export function Sources(p: Pick) {
+export function Sources({ onTabs, ...p }: Pick & { onTabs: () => void }) {
+  const tabs = useLive((s) => s.tabs);
   const apps = useLive((s) => s.apps.map((a) => ({ exe: a.exe, name: a.name })));
   const mics = useLive((s) => s.mics.map((m) => ({ id: m.id, name: m.name })));
   return (
@@ -47,8 +48,11 @@ export function Sources(p: Pick) {
       <Chip {...p} item={YOUTUBE} title="YouTube du téléphone" icon={<Cast size={17} />} />
       {apps.length === 0 && <p className="text-sm text-mute">Lance une application qui joue du son, elle apparaîtra ici.</p>}
       {apps.map((a) => <Chip key={a.exe} {...p} item={{ kind: "app", key: a.exe, name: a.name }} title={a.name} icon={<AppIcon exe={a.exe} running />} />)}
+      {tabs.map((t) => <Chip key={t} {...p} item={{ kind: "tab", key: t, name: t }} title={t} icon={<Globe size={17} />} />)}
       {mics.map((m) => <DeviceMenu key={m.id} id={m.id}><Chip {...p} item={{ kind: "mic", key: m.id, name: m.name }} title={splitName(m.name)[0]} icon={<Mic size={17} />} /></DeviceMenu>)}
       <Chip {...p} item={SOUNDBOARD} title="Soundboard" icon={<Music size={17} />} />
+      <button onClick={onTabs} title="Séparer les onglets de Chrome, Edge, Brave ou Opera" className="chip !cursor-pointer !bg-transparent !text-mute hover:!text-cream">
+        <Globe size={15} />Onglets du navigateur</button>
     </section>
   );
 }

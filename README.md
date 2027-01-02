@@ -87,7 +87,7 @@ Le bouton **Voix** place le modificateur entre ton micro et ses sorties, puis ch
 
 ### Tablette et téléphone
 
-Le bouton **Tablette** ouvre une page où tu composes un écran de boutons : sons, voix et « Tout arrêter ». Coche « Ouvrir la page tablette », puis scanne le QR code avec ta tablette ou ton téléphone, sur le même Wi-Fi. Tu peux aussi taper l'adresse et le code à 5 chiffres. Rien à installer sur la tablette, qui reste connectée 30 jours. Chaque bouton se déplace à la souris, et peut avoir sa couleur et sa photo. Les blocs de ton schéma se posent aussi sur la tablette : un volume devient un curseur, un sélecteur change de micro, un autre effet s'active ou se coupe. Un double-clic sur le nom d'un bloc le renomme.
+Le bouton **Tablette** ouvre une page où tu composes un écran de boutons : sons, voix et « Tout arrêter ». Coche « Ouvrir la page tablette », puis scanne le QR code avec ta tablette ou ton téléphone, sur le même Wi-Fi. Tu peux aussi taper l'adresse et le code à 5 chiffres. Rien à installer sur la tablette, qui reste connectée 30 jours. Chaque bouton se déplace à la souris, et peut avoir sa couleur et sa photo. Les blocs de ton schéma se posent aussi sur la tablette : un volume devient un curseur, un sélecteur change de micro, un autre effet s'active ou se coupe. « Sorties et micros » ajoute le volume de chaque appareil et un bouton pour le couper, dans tout Windows. Un double-clic sur le nom d'un bloc le renomme.
 
 La première fois, Windows demande l'autorisation de passer le pare-feu : accepte pour les **réseaux privés**.
 
@@ -97,13 +97,19 @@ En haut, clique sur **YouTube du téléphone** : le bloc se pose sur la table, e
 
 Le téléphone et le PC doivent être sur le même réseau. Tant que le bloc est sur la table, toute personne de ce réseau peut lancer une vidéo : retire le bloc pour disparaître de la liste. Cette fonction dépend de YouTube, qui peut la changer sans prévenir.
 
+### Onglets du navigateur
+
+Chaque onglet de Chrome, Edge, Brave ou Opera peut devenir un bloc à part : la musique sur l'enceinte, la vidéo dans le casque. En haut, clique sur **Onglets du navigateur**, coche « Recevoir le son des onglets » et suis les étapes pour ajouter la petite extension, une seule fois. Ensuite, clique sur l'icône Cascadio dans un onglet : il apparaît dans « Ce qui joue », sous le nom de son site. Un nouveau clic l'arrête.
+
+Tant que son bloc n'est relié à rien, ou quand Cascadio est arrêté, l'onglet joue normalement dans le navigateur. Le son passe toujours par la copie, avec son petit retard : sur une vidéo, l'image peut avoir un peu d'avance.
+
 ### Tes voix
 
 Règle le bloc **Modificateur de voix**, ouvre le panneau **Voix**, donne un nom et clique sur **Enregistrer**. L'icône de partage met la voix dans un petit fichier `.cascadio-voix`, à envoyer à qui tu veux ; **Importer une voix** ajoute celle d'un autre.
 
 ### Raccourcis clavier
 
-Menu ☰, **Raccourcis clavier** : une combinaison pour chaque son, chaque voix, « Arrêter tous les sons » et le micro. Ils marchent dans tous les programmes. Celui du micro coupe ou rouvre les micros de la table ou, s'il n'y en a pas, le micro par défaut de Windows.
+Menu ☰, **Raccourcis clavier** : une combinaison pour chaque son, chaque voix, « Arrêter tous les sons » et le micro. Ils marchent dans tous les programmes. Celui du micro coupe ou rouvre les micros de la table ou, s'il n'y en a pas, le micro par défaut de Windows. Deux notes descendent quand le micro se coupe, et montent quand il se rouvre ; un point rouge reste sur l'icône près de l'horloge tant qu'il est coupé.
 
 ### Sauvegarder, changer de PC
 
@@ -112,6 +118,8 @@ Menu ☰, **Tout sauvegarder** met les schémas, les voix, les raccourcis, l'éc
 ### Appareils audio
 
 En bas, **Gérer les appareils** active ou désactive les sorties et les micros de Windows. Un appareil décoché disparaît de toutes les applications, jusqu'à ce que tu le recoches. Le bouton micro d'un bloc le coupe dans tout Windows, sans le désactiver.
+
+Le curseur d'une sortie dit ce qu'il règle : « Volume de l'appareil » quand Windows commande directement l'enceinte ou le casque, « Volume de Windows » sinon. Windows ne donne qu'un seul des deux par appareil.
 
 Un clic droit sur une sortie ou un micro, en haut, en bas ou sur la table, permet d'en faire l'appareil **par défaut de Windows**.
 
@@ -145,6 +153,7 @@ Le déplacement passe par une interface de Windows que Microsoft ne documente pa
 | `src-tauri/src/sounds.rs` | La soundboard et la recherche sur Myinstants |
 | `src-tauri/src/tablet.rs`, `auth.rs` | La page tablette, son serveur et son code d'accès |
 | `src-tauri/src/cast.rs` | Le PC dans la liste « Caster » de YouTube |
+| `src-tauri/src/tabs.rs`, `extension/` | Les onglets du navigateur et leur extension |
 | `src-tauri/src/mixer.rs` | Capture, mélange, lecture et fichiers WAV |
 | `src-tauri/src/engine.rs` | Applique le plan et rend tout à l'arrêt |
 | `src-tauri/src/win.rs` | Les appels à Windows |
@@ -175,7 +184,7 @@ Pour publier une version : augmenter `version` dans `src-tauri/Cargo.toml` et `p
 
 - **Lu** : le son des applications et des micros posés sur la table.
 - **Écrit** : `%APPDATA%\fr.williamloree.cascadio\config.json`, les sons ajoutés dans le dossier `sounds` voisin, les enregistrements dans `Musique\Cascadio`, et l'exe lui-même lors d'une mise à jour.
-- **Réseau** : GitHub pour les mises à jour, vb-audio.com seulement si tu demandes la sortie stream, et myinstants.com seulement quand tu cherches ou ajoutes un son. La page tablette, éteinte au départ, ouvre un port (4680 à 4689) sur ton réseau local. Le bloc YouTube, absent au départ, répond aux recherches d'appareils (UDP 1900), ouvre un port (4690 à 4699) et affiche youtube.com quand un téléphone le demande. Aucune télémétrie.
+- **Réseau** : GitHub pour les mises à jour, vb-audio.com seulement si tu demandes la sortie stream, et myinstants.com seulement quand tu cherches ou ajoutes un son. La page tablette, éteinte au départ, ouvre un port (4680 à 4689) sur ton réseau local. Le bloc YouTube, absent au départ, répond aux recherches d'appareils (UDP 1900), ouvre un port (4690 à 4699) et affiche youtube.com quand un téléphone le demande. Les onglets, éteints au départ, arrivent par le port 4700, fermé au réseau. Aucune télémétrie.
 - **Droits** : aucun droit administrateur, sauf pour l'installateur de VB-CABLE, dont l'empreinte est vérifiée avant.
 
 La revue complète et les risques acceptés : [docs/securite.md](docs/securite.md).
@@ -206,7 +215,7 @@ Les spécifications, écrites avec [Spec Kit](https://github.com/github/spec-kit
 - Quand le processeur est très chargé, un son copié peut avoir de petites coupures.
 - Couper le son d'une application le coupe aussi dans le stream. Baisser son volume à 0, non.
 - Une seule sortie stream, au nom fixé par VB-CABLE. Le trajet jusqu'à OBS n'a pas encore été testé de bout en bout.
-- Pour Windows, un navigateur est une seule application : ses onglets ne se séparent pas.
+- Pour Windows, un navigateur est une seule application : ses onglets ne se séparent qu'avec l'extension. Firefox ne permet pas cette capture.
 - La page tablette passe en HTTP non chiffré : quelqu'un qui écoute ton Wi-Fi peut lire le code. À garder pour ton réseau à la maison.
 - Pas de plugins VST ou CLAP, ni de son par le réseau.
 - Windows seulement. `model.rs`, `plan.rs` et `dsp.rs` ne dépendent d'aucun système, pour accueillir Linux et macOS un jour.

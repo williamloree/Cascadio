@@ -13,7 +13,7 @@ export const call = <T = void>(cmd: string, args?: Record<string, unknown>): Pro
 
 /* What is playing, ten times a second. Kept out of React so that only what changed is drawn. */
 let live: State = DEMO ? demoState : {
-  apps: [], outputs: [], mics: [], levels: {}, recording: {}, error: null,
+  apps: [], outputs: [], mics: [], tabs: [], levels: {}, recording: {}, error: null,
   metrics: { uptime: 0, latency: 0, lost: 0, cpu: 0, mixers: 0 },
 };
 const watchers = new Set<() => void>();

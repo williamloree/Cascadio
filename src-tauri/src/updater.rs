@@ -260,7 +260,8 @@ mod tests {
         assert!(!newer("v0.0.9", "0.1.0"));
     }
     fn keypair() -> (String, minisign::SecretKey) {
-        let kp = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
+        let kp = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
+            .unwrap();
         (kp.pk.to_base64(), kp.sk)
     }
 

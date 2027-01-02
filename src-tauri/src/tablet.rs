@@ -36,6 +36,10 @@ pub enum Does {
     Block,
     /// Mutes the microphones, or opens them again. Only from a keyboard shortcut.
     Mic,
+    /// Volume of an output or a microphone, in the whole of Windows.
+    Volume,
+    /// Mutes one, or opens it again.
+    Mute,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -45,7 +49,7 @@ pub struct Button {
     /// `#rrggbb`
     pub color: String,
     pub does: Does,
-    /// File of a sound, name of a voice, id of a block.
+    /// File of a sound, name of a voice, id of a block or of a device.
     pub target: String,
     /// Made by `save_image`.
     #[serde(default)]
@@ -119,8 +123,8 @@ impl Tablet {
             let ok = b.row < rows
                 && b.col < cols
                 && color
-                // A block may belong to another setup: it stays.
-                && (b.does == Does::Block || b.label(sounds, voices).is_some())
+                // A block may belong to another setup, a device may be unplugged: they stay.
+                && (matches!(b.does, Does::Block | Does::Volume | Does::Mute) || b.label(sounds, voices).is_some())
                 && b.target.len() <= 400
                 && !taken.contains(&(b.row, b.col));
             taken.push((b.row, b.col));
@@ -149,7 +153,7 @@ pub fn label<'a>(
         }
         Does::Voice => voice::find(voices, target).map(|v| &*v.name),
         Does::Stop => Some("Tout arrêter"),
-        Does::Block | Does::Mic => None,
+        Does::Block | Does::Mic | Does::Volume | Does::Mute => None,
     }
 }
 
@@ -381,7 +385,12 @@ async fn grid(State(p): State<Page>, h: HeaderMap) -> Response {
     if !our_address(&h) || !known(&p, &h) {
         return refuse(StatusCode::UNAUTHORIZED, "code demandé");
     }
-    Json(p.host.grid()).into_response()
+    // Asking Windows for the volumes takes a moment.
+    let done = tokio::task::spawn_blocking(move || p.host.grid()).await;
+    done.map_or_else(
+        |e| refuse(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        |grid| Json(grid).into_response(),
+    )
 }
 
 async fn image(State(p): State<Page>, h: HeaderMap, Path(name): Path<String>) -> Response {
@@ -449,13 +458,15 @@ mod tests {
                 button(1, 0, Does::Voice, "Robot"),
                 button(2, 1, Does::Mic, ""),
                 button(2, 0, Does::Block, "gain:1"),
+                button(3, 0, Does::Volume, "casque"),
+                button(3, 1, Does::Mute, "micro"),
                 red,
             ],
             ..Default::default()
         };
         t.clean(&sounds, &[]);
         let left: Vec<_> = t.buttons.iter().map(|b| b.label(&sounds, &[])).collect();
-        assert_eq!(left, [Some("Bravo"), Some("Robot"), None]);
+        assert_eq!(left, [Some("Bravo"), Some("Robot"), None, None, None]);
         assert_eq!((t.rows, t.cols), (MAX_SIDE, 2));
     }
 

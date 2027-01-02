@@ -15,6 +15,8 @@ pub enum Source {
     Mic(String),
     /// The soundboard.
     Sounds,
+    /// A browser tab, see `tabs.rs`.
+    Tab(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,6 +27,8 @@ pub enum Kind {
     Sounds,
     /// YouTube, sent by a phone. Its name is the one shown on the phone.
     Cast,
+    /// A browser tab. Its key is the name of the site.
+    Tab,
     Output,
     Record,
     Gain,
@@ -47,7 +51,10 @@ pub type Param = (&'static str, f32, f32, f32);
 
 impl Kind {
     pub fn is_source(self) -> bool {
-        matches!(self, Kind::App | Kind::Mic | Kind::Sounds | Kind::Cast)
+        matches!(
+            self,
+            Kind::App | Kind::Mic | Kind::Sounds | Kind::Cast | Kind::Tab
+        )
     }
 
     pub fn is_sink(self) -> bool {
@@ -57,7 +64,7 @@ impl Kind {
     pub fn params(self) -> &'static [Param] {
         match self {
             Kind::App => &[("stream", 0.0, 2.0, 1.0)],
-            Kind::Mic | Kind::Cast => &[("volume", 0.0, 2.0, 1.0)],
+            Kind::Mic | Kind::Cast | Kind::Tab => &[("volume", 0.0, 2.0, 1.0)],
             // Half by default: these sounds are often recorded very loud.
             Kind::Sounds => &[("volume", 0.0, 2.0, 0.5)],
             Kind::Output | Kind::Record | Kind::Denoise | Kind::Switch => &[],
@@ -334,6 +341,8 @@ pub struct Config {
     pub voices: Vec<Preset>,
     pub shortcuts: Vec<Shortcut>,
     pub tablet: Tablet,
+    /// Receives the sound of browser tabs.
+    pub tabs: bool,
     /// Output each moved app had before us (`None`: Windows default), until it is given back.
     pub previous: BTreeMap<String, Option<String>>,
     /// Channel volumes of each app we made silent, until they are given back.
@@ -351,6 +360,7 @@ impl Default for Config {
             voices: vec![],
             shortcuts: vec![],
             tablet: Tablet::default(),
+            tabs: false,
             previous: BTreeMap::new(),
             silenced: BTreeMap::new(),
         }

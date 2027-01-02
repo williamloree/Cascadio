@@ -2,12 +2,12 @@ import { StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Face, Pad, face } from "./pad";
 import { splitName } from "./graph";
-import { LEVEL, ink, levelText } from "./tablet";
+import { LEVEL, PERCENT, ink, levelText } from "./tablet";
 import type { PadButton } from "./types";
 import "./index.css";
 
-/** `level`: only a volume. `switch`, `from`: a switch, and the source it lets through. */
-type Button = PadButton & { label: string; on: boolean; level?: number | null; switch?: boolean; from?: string | null };
+/** `level`: only a volume, in dB. `percent`: the one of a device. `switch`, `from`: a switch, and the source it lets through. */
+type Button = PadButton & { label: string; on: boolean; level?: number | null; percent?: number | null; switch?: boolean; from?: string | null };
 type Grid = { rows: number; cols: number; buttons: Button[] };
 
 const post = (url: string, body: unknown) =>
@@ -51,7 +51,7 @@ function Remote() {
     try {
       const r = await post("/api/press", { does: b.does, target: b.target });
       setProblem(r.ok ? "" : await why(r));
-      if (b.does === "voice" || b.does === "block" || r.status === 401) void load();
+      if (b.does === "voice" || b.does === "block" || b.does === "mute" || r.status === 401) void load();
     } catch { setLost(true); }
   };
 
@@ -61,10 +61,11 @@ function Remote() {
       {(lost || problem) && <p role="alert" className="rounded-md bg-amber px-4 py-2 text-coal">{lost ? "Le PC ne répond pas, nouvel essai…" : problem}</p>}
       <main className="min-h-0 flex-1">
         {grid?.buttons.length === 0 && <p className="grid h-full place-items-center text-center text-lg text-mute">Compose cet écran sur le PC, dans l'onglet Tablette.</p>}
-        {!!grid?.buttons.length && <Pad {...grid} cell={(_, b) => b && (b.level != null ? <Slider b={b} level={b.level} onSlide={slide} /> :
-          <button onClick={() => void press(b)} aria-pressed={b.does === "voice" || (b.does === "block" && !b.switch) ? b.on : undefined}
+        {!!grid?.buttons.length && <Pad {...grid} cell={(_, b) => b && (b.level != null ? <Slider b={b} name={b.label} level={b.level} range={LEVEL} text={levelText} onSlide={slide} /> :
+          b.percent != null ? <Slider b={b} name={splitName(b.label)[0]} level={b.percent} range={PERCENT} text={(v) => `${Math.round(v)} %${b.on ? ", coupé" : ""}`} onSlide={slide} /> :
+          <button onClick={() => void press(b)} aria-pressed={b.does === "voice" || b.does === "mute" || (b.does === "block" && !b.switch) ? b.on : undefined}
             {...face(b.color, `text-lg transition-transform ${b.on && !b.switch ? "ring-4 ring-amber" : ""} ${b.does === "block" && !b.on ? "opacity-50" : ""} ${hit === `${b.row}-${b.col}` ? "scale-95 brightness-150" : ""}`)}>
-            <Face src={b.image && `/api/image/${b.image}`} label={b.switch ? `${b.label} : ${b.from ? splitName(b.from)[0] : "rien"}` : b.label} />
+            <Face src={b.image && `/api/image/${b.image}`} label={b.does === "mute" ? `${splitName(b.label)[0]} : ${b.on ? "coupé" : "actif"}` : b.switch ? `${b.label} : ${b.from ? splitName(b.from)[0] : "rien"}` : b.label} />
           </button>
         )} />}
       </main>
@@ -73,7 +74,9 @@ function Remote() {
 }
 
 /** The whole card is the slider. */
-function Slider({ b, level, onSlide }: { b: Button; level: number; onSlide: (b: Button, v: number) => Promise<void> }) {
+function Slider({ b, name, level, range, text, onSlide }: {
+  b: Button; name: string; level: number; range: { min: number; max: number }; text: (v: number) => string; onSlide: (b: Button, v: number) => Promise<void>;
+}) {
   // Follows the finger, then the PC again.
   const [held, setHeld] = useState<number | null>(null);
   const queue = useRef<{ next: number | null; busy: boolean; timer: number }>({ next: null, busy: false, timer: 0 });
@@ -93,15 +96,15 @@ function Slider({ b, level, onSlide }: { b: Button; level: number; onSlide: (b: 
     }
     q.busy = false;
   };
-  const shown = Math.min(LEVEL.max, held ?? level);
+  const shown = Math.min(range.max, held ?? level);
   return (
     <div {...face(b.color, "text-lg focus-within:outline-4 focus-within:outline-amber")}>
       {b.image && <img src={`/api/image/${b.image}`} alt="" className="absolute inset-0 size-full object-cover" />}
-      <div className="absolute inset-y-0 left-0 bg-black/35" style={{ width: `${((shown - LEVEL.min) / (LEVEL.max - LEVEL.min)) * 100}%` }} />
+      <div className="absolute inset-y-0 left-0 bg-black/35" style={{ width: `${((shown - range.min) / (range.max - range.min)) * 100}%` }} />
       <span className={`relative grid max-w-full gap-1 ${b.image ? "rounded bg-black/65 px-2 py-1" : ""}`} style={{ color: b.image ? "#ffffff" : ink(b.color) }}>
-        <span className="line-clamp-2 break-words">{b.label}</span><span className="text-base">{levelText(held ?? level)}</span>
+        <span className="line-clamp-2 break-words">{name}</span><span className="text-base">{text(held ?? level)}</span>
       </span>
-      <input type="range" aria-label={b.label} aria-valuetext={levelText(held ?? level)} min={LEVEL.min} max={LEVEL.max} step={1} value={shown}
+      <input type="range" aria-label={name} aria-valuetext={text(held ?? level)} min={range.min} max={range.max} step={1} value={shown}
         onChange={(e) => void change(+e.target.value)} className="absolute inset-0 !m-0 size-full touch-none opacity-0" />
     </div>
   );

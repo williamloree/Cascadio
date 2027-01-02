@@ -13,7 +13,7 @@ export function splitName(name: string): [string, string] {
   return ROLE.test(m[1]) && !CHIP.test(m[2]) ? [m[2], m[1]] : [m[1], m[2]];
 }
 
-export const isSource = (k: Kind) => k === "app" || k === "mic" || k === "sounds" || k === "cast";
+export const isSource = (k: Kind) => k === "app" || k === "mic" || k === "sounds" || k === "cast" || k === "tab";
 export const isSink = (k: Kind) => k === "output" || k === "record";
 const isDevice = (k: Kind) => isSource(k) || k === "output";
 

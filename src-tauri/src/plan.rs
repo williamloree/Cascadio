@@ -49,6 +49,8 @@ pub struct World<'a> {
     pub outputs: &'a [String],
     pub cable: Option<&'a str>,
     pub mics: &'a [String],
+    /// Browser tabs that send their sound.
+    pub tabs: &'a [String],
     /// Windows volume of each executable.
     pub volumes: &'a HashMap<String, f32>,
     /// Apps that Windows did not move: the mixer copies them where they should be.
@@ -189,6 +191,12 @@ impl Builder<'_> {
                 }
                 gain = node.param("volume");
             }
+            Kind::Tab => {
+                if self.w.tabs.contains(&node.key) {
+                    sources = vec![Source::Tab(node.key.clone())];
+                }
+                gain = node.param("volume");
+            }
             // Always through the mixer: moving it would move every app with a page like ours.
             Kind::Cast => {
                 sources = self.processes(&node.key);
@@ -284,6 +292,7 @@ mod tests {
                 outputs: &outputs.map(|s| s.to_string()).collect::<Vec<_>>(),
                 cable: Some("cable"),
                 mics: &["mic".into()],
+                tabs: &["tab".into()],
                 volumes: &[("game".to_string(), 0.25)].into(),
                 fixed: &c.fixed.then(|| "game".to_string()).into_iter().collect(),
                 recording: &c.recording.then(|| "rec".to_string()).into_iter().collect(),
@@ -317,6 +326,21 @@ mod tests {
             assert_eq!(from, [heard, heard], "{key}");
             assert!(p.silent.contains("game") && mix.steps.len() == 3);
         }
+    }
+
+    #[test]
+    fn a_tab_is_heard_only_where_a_cable_goes() {
+        let mut g = graph(&[("tab", "headset"), ("gone", "speaker")]);
+        g.nodes.push(node("tab", Kind::Tab));
+        g.nodes.push(node("gone", Kind::Tab));
+        let p = solve(&g, Case::default());
+        assert_eq!(p.mixes.keys().collect::<Vec<_>>(), ["headset"]);
+        assert_eq!(
+            p.mixes["headset"].steps[0].sources,
+            [Source::Tab("tab".into())]
+        );
+        assert!(p.silent.is_empty() && p.routes.is_empty());
+        assert!(solve(&graph(&[]), Case::default()).mixes.is_empty());
     }
 
     #[test]

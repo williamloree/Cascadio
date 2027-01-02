@@ -12,12 +12,12 @@ use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{IMMDeviceEnumerator, IMMNotificationClient, eCapture, eRender};
 
 use crate::cable;
-use crate::cast;
 use crate::dsp::Frame;
 use crate::mixer::{Dest, Mixer};
-use crate::model::{Config, Graph, Kind};
+use crate::model::{Config, Graph, Kind, Source};
 use crate::plan::{Plan, SILENT, World, has_ancestor, plan};
 use crate::win::{self, Device, Policy, Session};
+use crate::{cast, tabs};
 
 const TICK: Duration = Duration::from_millis(100);
 /// While a window is open, or just after a change.
@@ -76,6 +76,8 @@ pub struct OutputState {
     pub level: Frame,
     pub default: bool,
     pub stream: bool,
+    /// See `Device::hardware`.
+    pub hardware: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -104,6 +106,8 @@ pub struct State {
     pub apps: Vec<AppState>,
     pub outputs: Vec<OutputState>,
     pub mics: Vec<MicState>,
+    /// Browser tabs that send their sound.
+    pub tabs: Vec<String>,
     /// Level at the exit of each effect or recording block.
     pub levels: HashMap<String, Frame>,
     /// Seconds recorded by each running recording block.
@@ -187,11 +191,13 @@ fn one_webview(c: &Config) -> bool {
 }
 
 /// Runs until `Cmd::Quit`. The levels are only read and published while `visible`.
+/// `mics`: the microphones of the user became muted, or open.
 pub fn run(
     shared: Arc<Shared>,
     rx: Receiver<Cmd>,
     visible: impl Fn() -> bool,
     publish: impl Fn(&State),
+    mics: impl Fn(bool),
 ) {
     win::init_com();
     let enumerator = match win::enumerator() {
@@ -233,6 +239,7 @@ pub fn run(
         cpu: (Instant::now(), 0.0, 0.0),
         error: None,
     };
+    let mut muted = false;
     let mut next = Instant::now();
     let mut busy_until = Instant::now() + 2 * MOVE_TIME;
     let restore = loop {
@@ -248,6 +255,10 @@ pub fn run(
                 };
                 next = Instant::now();
             }
+            Ok(Cmd::ToggleMics) => {
+                e.toggle_mics();
+                next = Instant::now();
+            }
             Ok(cmd) => e.adjust(cmd),
             Err(RecvTimeoutError::Timeout) => {}
         }
@@ -259,6 +270,10 @@ pub fn run(
             let before = e.routes.clone();
             e.scan();
             e.apply();
+            if e.muted() != muted {
+                muted = !muted;
+                mics(muted);
+            }
             if e.routes != before {
                 busy_until = Instant::now() + 2 * MOVE_TIME;
             }
@@ -282,6 +297,7 @@ pub fn run(
         e.recording.clear();
         e.route(&Plan::default());
     }
+    tabs::set_heard(&HashSet::new());
     if let Some(w) = &e.watch {
         let _ = unsafe { e.enumerator.UnregisterEndpointNotificationCallback(w) };
     }
@@ -417,6 +433,7 @@ impl Engine {
                     .find(|d| cable::is_cable(&d.name))
                     .map(|d| d.id.as_str()),
                 mics: &ids(&self.mics),
+                tabs: &tabs::list(),
                 volumes: &self.volumes,
                 fixed: &self.fixed,
                 recording: &self.recording,
@@ -429,6 +446,16 @@ impl Engine {
         let wanted = self.plan();
         self.route(&wanted);
         self.mix(&wanted);
+        let steps = wanted.mixes.values().flat_map(|m| &m.steps);
+        let tab = |s: &Source| match s {
+            Source::Tab(key) => Some(key.clone()),
+            _ => None,
+        };
+        tabs::set_heard(
+            &steps
+                .flat_map(|s| s.sources.iter().filter_map(tab))
+                .collect(),
+        );
         self.routes = wanted.routes;
     }
 
@@ -588,28 +615,41 @@ impl Engine {
                     }
                 }
             }
-            Cmd::ToggleMics => {
-                // Not `self.graph`, which is empty during a pause.
-                let c = self.shared.config.lock().unwrap();
-                let placed = |d: &&Device| {
-                    let mut nodes = c.graph.nodes.iter();
-                    nodes.any(|n| n.kind == Kind::Mic && n.key == d.id)
-                };
-                let mut mics: Vec<_> = self.mics.iter().filter(placed).collect();
-                if mics.is_empty() {
-                    let default = self.default_mic.as_ref();
-                    mics.extend(self.mics.iter().find(|d| Some(&d.id) == default));
-                }
-                let all: Vec<_> = mics.iter().filter_map(|d| d.volume.as_ref()).collect();
-                // One still open: all are muted.
-                let open =
-                    |v: &&IAudioEndpointVolume| !unsafe { v.GetMute() }.is_ok_and(|m| m.as_bool());
-                let mute = all.iter().any(open);
-                for v in all {
-                    let _ = unsafe { v.SetMute(mute, none) };
-                }
-            }
-            Cmd::Apply | Cmd::Record { .. } | Cmd::Quit { .. } => {}
+            Cmd::Apply | Cmd::ToggleMics | Cmd::Record { .. } | Cmd::Quit { .. } => {}
+        }
+    }
+
+    /// Those of the open setup, or the one of Windows when there is none.
+    fn own_mics(&self) -> Vec<&IAudioEndpointVolume> {
+        // Not `self.graph`, which is empty during a pause.
+        let c = self.shared.config.lock().unwrap();
+        let placed = |d: &&Device| {
+            let mut nodes = c.graph.nodes.iter();
+            nodes.any(|n| n.kind == Kind::Mic && n.key == d.id)
+        };
+        let mut mics: Vec<_> = self.mics.iter().filter(placed).collect();
+        if mics.is_empty() {
+            let default = self.default_mic.as_ref();
+            mics.extend(self.mics.iter().find(|d| Some(&d.id) == default));
+        }
+        mics.iter().filter_map(|d| d.volume.as_ref()).collect()
+    }
+
+    /// Nobody can hear the user: one microphone still open is enough to say no.
+    fn muted(&self) -> bool {
+        let all = self.own_mics();
+        let off = |v: &&IAudioEndpointVolume| unsafe { v.GetMute() }.is_ok_and(|m| m.as_bool());
+        !all.is_empty() && all.iter().all(off)
+    }
+
+    fn toggle_mics(&self) {
+        let mute = !self.muted();
+        for v in self.own_mics() {
+            let _ = unsafe { v.SetMute(mute, std::ptr::null()) };
+        }
+        // What Windows really did, not what was asked.
+        if !self.own_mics().is_empty() {
+            win::mic_notes(self.muted());
         }
     }
 
@@ -685,6 +725,7 @@ impl Engine {
                     level: level(d),
                     default: self.default.as_ref() == Some(&d.id),
                     stream: cable::is_cable(&d.name),
+                    hardware: d.hardware,
                 })
                 .collect(),
             mics: self
@@ -700,6 +741,7 @@ impl Engine {
                     level: level(d),
                 })
                 .collect(),
+            tabs: tabs::list(),
             levels,
             recording: self
                 .recording

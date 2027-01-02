@@ -1,7 +1,8 @@
-import { ImagePlus, ImageOff, Mic, Minus, Music, Plus, SlidersHorizontal, Square, Trash2, type LucideIcon } from "lucide-react";
+import { ImagePlus, ImageOff, Mic, Minus, Music, Plus, SlidersHorizontal, Square, Trash2, Volume2, VolumeX, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { DEMO, call, run } from "./api";
+import { DEMO, call, run, useLive } from "./api";
 import { effect } from "./effects";
+import { splitName } from "./graph";
 import { Face, Pad, face } from "./pad";
 import { COLORS, firstFree, least, move, put, remove, type Place } from "./tablet";
 import type { PadButton, Settings, Tablet } from "./types";
@@ -10,8 +11,8 @@ type Info = { url: string | null; qr: string | null; code: string; locked: boole
 type Choice = Pick<PadButton, "does" | "target"> & { label: string; icon?: LucideIcon };
 
 const DRAG = "application/x-cascadio-pad";
-const ICON = { sound: Music, voice: Mic, stop: Square, block: SlidersHorizontal };
-const START = { sound: COLORS[0], voice: COLORS[3], stop: COLORS[7], block: COLORS[6] };
+const ICON = { sound: Music, voice: Mic, stop: Square, block: SlidersHorizontal, volume: Volume2, mute: VolumeX };
+const START = { sound: COLORS[0], voice: COLORS[3], stop: COLORS[7], block: COLORS[6], volume: COLORS[4], mute: COLORS[5] };
 
 const SIDE = 400;
 const pictures = new Map<string, Promise<string | null>>();
@@ -71,10 +72,12 @@ export function TabletPage({ settings }: { settings: Settings }) {
   const stop: Choice = { does: "stop", target: "", label: "Tout arrêter" };
   const blocks = settings.graph.nodes.filter((n) => effect(n.kind))
     .map((n): Choice => ({ does: "block", target: n.id, label: n.name, icon: effect(n.kind)!.icon }));
-  const all = [...sounds, ...voices, stop, ...blocks];
+  const devices = useLive((s) => [...s.outputs, ...s.mics].map((d) => ({ id: d.id, name: splitName(d.name)[0] })))
+    .flatMap((d): Choice[] => [{ does: "volume", target: d.id, label: `Volume : ${d.name}` }, { does: "mute", target: d.id, label: `Couper : ${d.name}` }]);
+  const all = [...sounds, ...voices, stop, ...blocks, ...devices];
   const same = (a: Choice) => (b: PadButton) => a.does === b.does && a.target === b.target;
   const known = (b: PadButton) => all.find((c) => same(c)(b));
-  const label = (b: PadButton) => known(b)?.label ?? (b.does === "block" ? "Absent de ce schéma" : undefined);
+  const label = (b: PadButton) => known(b)?.label ?? (b.does === "block" ? "Absent de ce schéma" : b.does === "volume" || b.does === "mute" ? "Débranché" : undefined);
 
   const place = ({ does, target }: Choice, at: Place | null) => {
     if (!at) return;
@@ -109,7 +112,7 @@ export function TabletPage({ settings }: { settings: Settings }) {
       {choices.map((c) => {
         const Icon = c.icon ?? ICON[c.does];
         return (
-          <button key={c.target} {...drag(c)} onClick={() => place(c, chosen ?? firstFree(tablet))} title={`${c.label} : clique ou glisse sur l'écran`}
+          <button key={c.does + c.target} {...drag(c)} onClick={() => place(c, chosen ?? firstFree(tablet))} title={`${c.label} : clique ou glisse sur l'écran`}
             className="flex h-8 w-full cursor-grab items-center gap-2 rounded-md bg-desk2 px-2.5 text-left hover:bg-desk3">
             <Icon size={14} className="shrink-0" aria-hidden /><span className="truncate">{c.label}</span>
             {tablet.buttons.some(same(c)) && <span className="ml-auto text-xs text-mute">placé</span>}
@@ -140,6 +143,7 @@ export function TabletPage({ settings }: { settings: Settings }) {
         {list("Sons", sounds, "Ajoute d'abord des sons dans l'onglet Soundboard.")}
         {list("Voix", voices)}
         {list("Blocs du schéma", blocks, "Pose un volume ou un effet sur la table, il apparaîtra ici.")}
+        {list("Sorties et micros", devices, "Aucun appareil audio branché.")}
       </aside>
 
       <main className="flex min-w-0 flex-1 flex-col gap-3 p-4">

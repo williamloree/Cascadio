@@ -9,4 +9,5 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   reactHooks.configs.flat.recommended,
   { languageOptions: { globals: globals.browser } },
+  { files: ["extension/*.js"], languageOptions: { globals: { ...globals.webextensions, ...globals.audioWorklet } } },
 );

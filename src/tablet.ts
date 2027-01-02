@@ -24,6 +24,8 @@ export const move = (t: Tablet, from: Place, to: Place): Tablet => ({
 
 /** On the tablet a tap moves the slider at once: no more than a small boost there. */
 export const LEVEL = { min: -60, max: 6 };
+/** Volume of a device of Windows. */
+export const PERCENT = { min: 0, max: 100 };
 export const levelText = (v: number) => (v <= LEVEL.min ? "Muet" : `${v > 0 ? "+" : ""}${Math.round(v)} dB`);
 
 /** White or dark, whichever is easier to read on this colour. */

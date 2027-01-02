@@ -24,7 +24,7 @@ use crate::dsp::{Frame, Fx};
 use crate::model::Source;
 use crate::plan::{Input, Mix};
 use crate::sounds::{BOARD, Voices};
-use crate::win;
+use crate::{tabs, win};
 
 const RATE: u32 = 48_000;
 
@@ -212,6 +212,8 @@ fn sum(bufs: &[Vec<Frame>], inputs: &[Input], out: &mut [Frame]) {
 /// Keeps the delay bounded although both devices have their own clock.
 struct Fifo {
     q: VecDeque<Frame>,
+    /// Frames kept in reserve to absorb irregular packets.
+    reserve: usize,
     primed: bool,
     last: Frame,
     /// Frames of silence given since it ran dry.
@@ -219,16 +221,19 @@ struct Fifo {
     lost: u32,
 }
 
-/// 20 ms are kept in reserve to absorb irregular packets.
+/// 20 ms.
 const TARGET: usize = 960;
-/// Above this the source is far ahead (the output was stalled): jump back to TARGET.
+/// 60 ms: a browser is less regular than Windows.
+const TAB_TARGET: usize = 2_880;
+/// Above this the source is far ahead (the output was stalled): jump back to the reserve.
 const MAX: usize = 9_600;
 /// A longer hole is the app being paused, not a loss.
 const PAUSE: usize = 9_600;
 
 impl Fifo {
-    fn new() -> Self {
+    fn new(reserve: usize) -> Self {
         Self {
+            reserve,
             q: VecDeque::with_capacity(MAX * 2),
             primed: false,
             last: [0.0; 2],
@@ -245,7 +250,7 @@ impl Fifo {
     }
 
     fn add_to(&mut self, out: &mut [Frame], gain: f32) {
-        if !self.primed && self.q.len() < TARGET + out.len() {
+        if !self.primed && self.q.len() < self.reserve + out.len() {
             self.dry += out.len();
             return;
         }
@@ -256,12 +261,12 @@ impl Fifo {
         if self.q.len() > MAX {
             self.lost += 1;
             self.q
-                .drain(..self.q.len() - TARGET - out.len().min(MAX - TARGET));
+                .drain(..self.q.len() - self.reserve - out.len().min(MAX - self.reserve));
         }
         // One frame skipped or repeated per block corrects the drift inaudibly.
         let left = self.q.len() as isize - out.len() as isize;
-        let skip = left > 2 * TARGET as isize;
-        let repeat = left < TARGET as isize / 4;
+        let skip = left > 2 * self.reserve as isize;
+        let repeat = left < self.reserve as isize / 4;
         for (i, o) in out.iter_mut().enumerate() {
             if skip && i == 0 {
                 self.q.pop_front();
@@ -293,8 +298,12 @@ struct Line(Arc<LineState>);
 
 impl Line {
     fn open(source: Source, volume: f32) -> Self {
+        let reserve = match source {
+            Source::Tab(_) => TAB_TARGET,
+            _ => TARGET,
+        };
         let state = Arc::new(LineState {
-            fifo: Mutex::new(Fifo::new()),
+            fifo: Mutex::new(Fifo::new(reserve)),
             volume: AtomicU32::new(volume.to_bits()),
             alive: AtomicBool::new(true),
             stop: AtomicBool::new(false),
@@ -403,6 +412,10 @@ fn capture(source: &Source, line: &LineState) -> Result<()> {
             }
             // Read from memory by `Voices`.
             Source::Sounds => return Ok(()),
+            Source::Tab(key) => {
+                listen(key, line);
+                return Ok(());
+            }
         };
         let event = Event(CreateEventW(None, false, false, None)?);
         client.SetEventHandle(event.0)?;
@@ -436,6 +449,24 @@ fn capture(source: &Source, line: &LineState) -> Result<()> {
         }
         let _ = client.Stop();
         Ok(())
+    }
+}
+
+/// Until the tab stops sending, or nobody needs it.
+fn listen(key: &str, line: &LineState) {
+    let Some(packets) = tabs::listen(key) else {
+        return;
+    };
+    while !line.stop.load(Relaxed) {
+        // The timeout only lets us notice `stop`.
+        match packets.recv_timeout(Duration::from_millis(200)) {
+            Ok(frames) => {
+                let mut q = line.fifo.lock().unwrap();
+                frames.iter().for_each(|f| q.push(*f));
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => return,
+        }
     }
 }
 
@@ -616,7 +647,7 @@ mod tests {
 
     /// Runs `secs` of audio where the source is `drift` times faster than the output.
     fn simulate(drift: f64, secs: usize) -> (usize, u32) {
-        let mut f = Fifo::new();
+        let mut f = Fifo::new(TARGET);
         let mut owed = 0.0;
         for _ in 0..secs * 100 {
             owed += 480.0 * drift;
@@ -643,7 +674,7 @@ mod tests {
 
     #[test]
     fn a_hole_is_counted_and_a_pause_is_not() {
-        let mut f = Fifo::new();
+        let mut f = Fifo::new(TARGET);
         let feed = |f: &mut Fifo, n| (0..n).for_each(|_| f.push([0.5; 2]));
         let play = |f: &mut Fifo, blocks| {
             let mut out = [[0.0; 2]; 480];

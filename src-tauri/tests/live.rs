@@ -214,7 +214,7 @@ impl Running {
         });
         let (tx, rx) = channel();
         let s = shared.clone();
-        let thread = std::thread::spawn(move || engine::run(s, rx, || true, |_| {}));
+        let thread = std::thread::spawn(move || engine::run(s, rx, || true, |_| {}, |_| {}));
         Self {
             shared,
             tx,

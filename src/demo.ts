@@ -2,7 +2,7 @@ import type { GraphNode, Kind, Level, Settings, State } from "./types";
 
 const both = (v: number): Level => [v, v * 0.8];
 const out = (id: string, name: string, level: number, more = {}) =>
-  ({ id, name, volume: 0.7, muted: false, level: both(level), default: false, stream: false, ...more });
+  ({ id, name, volume: 0.7, muted: false, level: both(level), default: false, stream: false, hardware: false, ...more });
 const app = (exe: string, name: string, volume: number, level: number, outputs: string[], copied = false) =>
   ({ exe, name, volume, muted: false, level: both(level), outputs, copied });
 
@@ -21,6 +21,7 @@ export const demoState: State = {
   ],
   mics: [{ id: "mic", name: "Microphone (Logitech PRO X Wireless Gaming Headset)", level: both(0.1), default: true, muted: false },
     { id: "mic2", name: "Réseau de microphones (PC-LM1E Audio)", level: both(0.2), default: false, muted: true }],
+  tabs: ["radio.example"],
   levels: { "denoise:1": both(0.1), "compressor:1": both(0.25), "balance:1": [0.02, 0.3], "record:1": both(0.2) },
   recording: { "record:1": 83 },
   metrics: { uptime: 754, latency: 52, lost: 0, cpu: 0.6, mixers: 2 },
@@ -32,12 +33,13 @@ const node = (kind: Kind, id: string, name: string, x: number, y: number, params
 const wire = (from: string, to: string) => [0, 1].map((c) => ({ from, to, out: c, into: c }));
 
 export const demoSettings: Settings = {
-  enabled: true, profile: "Stream", profiles: ["Principal", "Soirée"], version: "0.2.0",
+  enabled: true, profile: "Stream", profiles: ["Principal", "Soirée"], version: "0.2.0", tabs: true,
   tablet: {
     on: true, rows: 3, cols: 4, buttons: [
       { row: 0, col: 0, color: "#2f6fd0", does: "sound", target: "Applaudissements" }, { row: 0, col: 1, color: "#b23b36", does: "sound", target: "Klaxon" },
       { row: 1, col: 0, color: "#7a4fc0", does: "voice", target: "Robot" }, { row: 2, col: 3, color: "#46586b", does: "stop", target: "" },
       { row: 1, col: 1, color: "#1f7a80", does: "block", target: "compressor:1" },
+      { row: 2, col: 0, color: "#95600f", does: "volume", target: "headset" }, { row: 2, col: 1, color: "#b03f7c", does: "mute", target: "mic" },
     ],
   },
   voices: [

@@ -15,6 +15,7 @@ import { DRAG, Effects, Outputs, Sources, type Item } from "./Shelves";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { SoundPanel } from "./SoundPanel";
 import { TabletPage } from "./TabletPage";
+import { TabsDialog } from "./TabsDialog";
 import { TopBar, type Panel } from "./TopBar";
 import { VoicePanel } from "./VoicePanel";
 import type { GraphNode, Settings } from "./types";
@@ -30,6 +31,7 @@ export function Main() {
   const dialog = useRef<HTMLDialogElement>(null);
   const devices = useRef<HTMLDialogElement>(null);
   const keys = useRef<HTMLDialogElement>(null);
+  const tabs = useRef<HTMLDialogElement>(null);
   const { settings, undo, redo } = cascadio;
   const [panel, setPanel] = useState<Panel>("");
 
@@ -54,20 +56,21 @@ export function Main() {
       {panel === "tablet" ? <TabletPage settings={settings} /> : (
         <ReactFlowProvider key={settings.profile}>
           <Editor {...cascadio} settings={settings} panel={panel} onCable={() => dialog.current?.showModal()}
-            onDevices={() => devices.current?.showModal()} />
+            onDevices={() => devices.current?.showModal()} onTabs={() => tabs.current?.showModal()} />
         </ReactFlowProvider>
       )}
       <DevicesDialog ref={devices} />
       <CableDialog ref={dialog} />
+      <TabsDialog ref={tabs} on={settings.tabs} />
       <ShortcutsDialog ref={keys} settings={settings} />
     </div>
   );
 }
 
 type EditorProps = Pick<ReturnType<typeof useCascadio>, "setGraph" | "undo" | "redo" | "savedAt">
-  & { settings: Settings; panel: Panel; onCable: () => void; onDevices: () => void };
+  & { settings: Settings; panel: Panel; onCable: () => void; onDevices: () => void; onTabs: () => void };
 
-function Editor({ settings, setGraph, undo, redo, savedAt, panel, onCable, onDevices }: EditorProps) {
+function Editor({ settings, setGraph, undo, redo, savedAt, panel, onCable, onDevices, onTabs }: EditorProps) {
   const { graph, enabled } = settings;
   // What React Flow handles live (dragging, selection, sizes); positions are saved on drop.
   const [view, setView] = useState<View>({});
@@ -158,7 +161,7 @@ function Editor({ settings, setGraph, undo, redo, savedAt, panel, onCable, onDev
 
   return (
     <EditContext value={edit}>
-      <Sources graph={graph} onPick={pick} />
+      <Sources graph={graph} onPick={pick} onTabs={onTabs} />
       <div className="flex min-h-0 flex-1">
         <Effects graph={graph} onPick={pick} />
         <main className="relative min-w-0 flex-1 overflow-hidden rounded-l-xl" onDrop={onDrop}

@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Cascadio : son des onglets",
+  "version": "1.0.0",
+  "description": "Envoie le son d’un onglet à Cascadio, sur ce PC seulement.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAlTllHv7XJq5+Po6L7m9BRKIJbsGCt61JOrftnBLxuWn8vzGM0kz+dqyJRm5W2VUdc1crrqOEkSpypUhT2PstCEUg+9MsRXmJdZIU2Pi8DBi7A8LWAE6vNVdyZZ3TIufbo1It3ssPxYSws8MvM0G9Ck4uPVBBB0zvISmSXebL2khDQWPfJeTiYKT2Cskm6EenZsnwgq8cT/WeHfGsE8bcKk6yYCA0hFXQR/IrdDkOICyeLoDjZHEFginYBLDJea/cVxzvnccFnsv4bftfJdStxO0celI7pJ33fpTmtUOPwEgSnVC7AWmfMQwjyqZdoCWBP6WlZCyi8PnOOq2k/XYZkwIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "activeTab",
+    "tabCapture",
+    "offscreen"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Envoyer cet onglet à Cascadio",
+    "default_icon": "icon.png"
+  },
+  "icons": {
+    "128": "icon.png"
+  }
+}

@@ -9,6 +9,7 @@ pub mod model;
 pub mod plan;
 pub mod sounds;
 pub mod tablet;
+pub mod tabs;
 mod updater;
 pub mod voice;
 pub mod win;
@@ -37,6 +38,7 @@ struct Ctx {
     engine: Mutex<Option<JoinHandle<()>>>,
     tablet: tablet::Server,
     cast: cast::Server,
+    tabs: tabs::Server,
     /// When the small window last hid itself, in ms.
     mini_hidden: AtomicU64,
     /// Restarting on a new version: the apps keep their outputs meanwhile.
@@ -94,6 +96,8 @@ struct Settings {
     voices: Vec<VoiceChoice>,
     shortcuts: Vec<Shortcut>,
     tablet: Tablet,
+    /// Receives the sound of browser tabs.
+    tabs: bool,
     version: &'static str,
 }
 
@@ -115,6 +119,7 @@ impl From<&Config> for Settings {
             voices: ready.chain(c.voices.iter().map(choice(true))).collect(),
             shortcuts: c.shortcuts.clone(),
             tablet: c.tablet.clone(),
+            tabs: c.tabs,
             version: updater::VERSION,
         }
     }
@@ -191,11 +196,32 @@ fn record(ctx: Ctxt, id: String, on: bool) {
 fn open_recordings(ctx: Ctxt) -> Result<(), String> {
     let dir = &ctx.shared.recordings;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    open_folder(dir)
+}
+
+fn open_folder(dir: &std::path::Path) -> Result<(), String> {
     let root = std::env::var("SystemRoot").unwrap_or(r"C:\Windows".into());
     let open = std::process::Command::new(format!(r"{root}\explorer.exe"))
         .arg(dir)
         .spawn();
     open.map(drop).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_tabs(app: AppHandle, ctx: Ctxt, on: bool) -> Result<(), String> {
+    ctx.tabs.set(on)?;
+    update(&app, &ctx, None, |c| {
+        c.tabs = on;
+        Ok(())
+    })
+}
+
+/// Shows the folder of the extension, and gives its path.
+#[tauri::command]
+fn open_extension(ctx: Ctxt) -> Result<String, String> {
+    let dir = tabs::write_extension(ctx.dir())?;
+    open_folder(&dir)?;
+    Ok(dir.display().to_string())
 }
 
 #[tauri::command(async)]
@@ -299,6 +325,23 @@ fn block_button(graph: &Graph, b: &tablet::Button) -> Option<serde_json::Value> 
     }))
 }
 
+/// Nothing while the device is unplugged.
+fn device_button(b: &tablet::Button, names: &[win::Switch]) -> Option<serde_json::Value> {
+    let device = names.iter().find(|d| d.id == b.target && d.on)?;
+    let ctl = win::volume_of(&b.target).ok()?;
+    let (volume, muted) = unsafe {
+        (
+            ctl.GetMasterVolumeLevelScalar().ok()?,
+            ctl.GetMute().ok()?.as_bool(),
+        )
+    };
+    Some(serde_json::json!({
+        "row": b.row, "col": b.col, "color": b.color, "does": b.does, "target": b.target,
+        "image": b.image, "label": device.name, "on": muted,
+        "percent": (b.does == Does::Volume).then_some(volume * 100.0),
+    }))
+}
+
 /// A button of the tablet, or a shortcut.
 fn act(
     app: &AppHandle,
@@ -316,6 +359,22 @@ fn act(
     match does {
         Does::Stop => stop_sounds(),
         Does::Mic => ctx.send(Cmd::ToggleMics),
+        Does::Volume | Does::Mute => {
+            win::init_com();
+            let change = || -> windows::core::Result<()> {
+                let (ctl, none) = (win::volume_of(target)?, std::ptr::null());
+                unsafe {
+                    match (does, value) {
+                        (Does::Mute, _) => ctl.SetMute(!ctl.GetMute()?.as_bool(), none),
+                        (_, Some(v)) => {
+                            ctl.SetMasterVolumeLevelScalar((v / 100.0).clamp(0.0, 1.0), none)
+                        }
+                        _ => Ok(()),
+                    }
+                }
+            };
+            change().map_err(|_| "cet appareil est débranché")?;
+        }
         _ if !c.enabled => return Err("Cascadio est arrêté sur le PC".into()),
         Does::Sound if !linked(Kind::Sounds) => {
             return Err("Sur le PC, relie la soundboard à une sortie".into());
@@ -490,7 +549,7 @@ fn restore(app: &AppHandle, ctx: &Ctx, path: &std::path::Path) -> Result<String,
         let old = std::mem::replace(c, new);
         // Those belong to this PC; a file must not open the tablet page either.
         (c.previous, c.silenced) = (old.previous, old.silenced);
-        (c.enabled, c.tablet.on) = (old.enabled, old.tablet.on);
+        (c.enabled, c.tablet.on, c.tabs) = (old.enabled, old.tablet.on, old.tabs);
         Ok(())
     })?;
     let handle = app.clone();
@@ -504,7 +563,13 @@ struct OnTablet(AppHandle);
 impl tablet::Host for OnTablet {
     fn grid(&self) -> serde_json::Value {
         let ctx = self.0.state::<Ctx>();
-        let c = ctx.shared.config.lock().unwrap();
+        let c = ctx.shared.config.lock().unwrap().clone();
+        let device = |b: &tablet::Button| matches!(b.does, Does::Volume | Does::Mute);
+        let mut devices = vec![];
+        if c.tablet.buttons.iter().any(device) {
+            win::init_com();
+            devices = win::switches().unwrap_or_default();
+        }
         let block = c.graph.nodes.iter().find(|n| n.kind == Kind::Voice);
         let buttons = c.tablet.buttons.iter().filter_map(|b| {
             let voice = voice::find(&c.voices, &b.target).filter(|_| b.does == Does::Voice);
@@ -514,6 +579,9 @@ impl tablet::Host for OnTablet {
             });
             if b.does == Does::Block {
                 return block_button(&c.graph, b);
+            }
+            if device(b) {
+                return device_button(b, &devices);
             }
             let label = b.label(&c.sounds, &c.voices)?;
             Some(serde_json::json!({
@@ -707,6 +775,43 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+/// A red dot on the icon near the clock: the window is closed most of the time.
+fn show_mics(app: &AppHandle, muted: bool) {
+    let handle = app.clone();
+    // Never waited for: at the end, the main thread waits for the engine, which calls this.
+    let _ = app.run_on_main_thread(move || {
+        let (Some(tray), Some(icon)) = (handle.tray_by_id("main"), handle.default_window_icon())
+        else {
+            return;
+        };
+        let (w, h) = (icon.width(), icon.height());
+        let mut px = icon.rgba().to_vec();
+        if muted {
+            red_dot(&mut px, w);
+        }
+        let _ = tray.set_icon(Some(tauri::image::Image::new_owned(px, w, h)));
+        let text = if muted {
+            "Cascadio : micro coupé"
+        } else {
+            "Cascadio"
+        };
+        let _ = tray.set_tooltip(Some(text));
+    });
+}
+
+/// In the bottom right corner, with a white edge. `px`: a square picture, four bytes a point.
+fn red_dot(px: &mut [u8], side: u32) {
+    let (r, c) = (side as f32 * 0.28, side as f32 * 0.72 - 0.5);
+    for (i, p) in px.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = ((i as u32 % side) as f32, (i as u32 / side) as f32);
+        let d = (x - c).hypot(y - c);
+        if d <= r {
+            let edge = d > r * 0.75;
+            *p = if edge { [255; 4] } else { [226, 44, 44, 255] };
+        }
+    }
+}
+
 fn any_window(app: &AppHandle) -> bool {
     let shown = |w: &WebviewWindow| w.is_visible().unwrap_or(false);
     app.webview_windows().values().any(shown)
@@ -807,6 +912,8 @@ pub fn run() {
             delete_profile,
             record,
             open_recordings,
+            set_tabs,
+            open_extension,
             search_sounds,
             try_sound,
             add_sound,
@@ -859,14 +966,18 @@ pub fn run() {
                             let _ = w.emit_to(w.label(), "state", state);
                         }
                     },
+                    |muted| show_mics(&handle, muted),
                 )
             });
             let tablet = tablet::Server::new(shared.path.with_file_name("tablette.json"));
             let tablet_on = shared.config.lock().unwrap().tablet.on;
+            let tabs_on = shared.config.lock().unwrap().tabs;
+            let handle = app.handle().clone();
             app.manage(Ctx {
                 shared,
                 tablet,
                 cast: cast::Server::new(app.handle().clone()),
+                tabs: tabs::Server::new(move || handle.state::<Ctx>().send(Cmd::Apply)),
                 tx: Mutex::new(tx),
                 engine: Mutex::new(Some(engine)),
                 mini_hidden: AtomicU64::new(0),
@@ -885,6 +996,12 @@ pub fn run() {
             let on_tablet = Arc::new(OnTablet(app.handle().clone()));
             if tablet_on && let Err(e) = app.state::<Ctx>().tablet.start(on_tablet) {
                 eprintln!("tablet page: {e}");
+            }
+            if tabs_on {
+                let ready = tabs::write_extension(ctx.dir());
+                if let Err(e) = ready.and_then(|_| ctx.tabs.set(true)) {
+                    eprintln!("{e}");
+                }
             }
             let name = cast_name(&ctx.shared.config.lock().unwrap());
             if let Err(e) = ctx.cast.set(name.as_deref()) {
